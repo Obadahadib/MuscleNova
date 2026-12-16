@@ -66,6 +66,11 @@ export function trainingFields(profile) {
       <div>${days.map(day => `<label><input type="checkbox" name="${day}" ${chosen.includes(day)?'checked':''}>
         <span>${day}</span></label>`).join('')}</div>
     </fieldset>
+    ${select('place','Setting',['Gym or home','Home','Gym'],profile.place)}
+    <label>Preferred movements (comma-separated names)<input name="prefer" maxlength="500" value="${esc(profile.prefer)}"></label>
+    <details ${profile.split==='Custom'?'open':''}><summary>Schedule for the Custom split</summary>
+      <div class="field-pairs">${days.map(day=>select('focus'+day,day,['All',...trainingOptions.priority],profile['focus'+day])).join('')}</div>
+      <small>Choose Custom above to use these groups on your selected days.</small></details>
     <label>Movements to avoid (comma-separated names)
       <input name="avoid" maxlength="500" value="${esc(profile.avoid)}"></label>`
 }

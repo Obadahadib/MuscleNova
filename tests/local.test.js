@@ -1,3 +1,4 @@
+import * as insights from '../web/insights.js'
 import * as research from '../web/research.js'
 import * as meals from '../web/meals.js'
 import * as studio from '../web/studio.js'
@@ -90,9 +91,9 @@ test('local HTTP integration',async t=>{
  })
  await t.test('all screen templates render with persisted data',async()=>{
  const src=readFileSync('web/app.js','utf8').replace(/^import .*$/gm,'').split('document.addEventListener')[0]
- const render=new Function('document','days','data','ui','account','libraryUI','studio','meals','research',src+'\n S=data;return [landing,home,workouts,library,anatomy,coaches,nutrition,progress,trainer,notifications,settings,'+( '()=>S.users?admin():"member"')+'].map(f=>f())')
+ const render=new Function('document','days','data','ui','account','libraryUI','studio','meals','research','insights',src+'\n S=data;return [landing,home,workouts,library,anatomy,coaches,nutrition,progress,trainer,notifications,settings,'+( '()=>S.users?admin():"member"')+'].map(f=>f())')
  for(const client of [a,staff]){
- const html=render({querySelector:()=>({})},['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],await client('state'),ui,account,libraryUI,studio,meals,research)
+ const html=render({querySelector:()=>({})},['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],await client('state'),ui,account,libraryUI,studio,meals,research,insights)
  assert(html.every(x=>x.length>0))
  }
  })

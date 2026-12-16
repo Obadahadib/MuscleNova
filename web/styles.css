@@ -354,3 +354,8 @@ dialog:has(.comparison) {width:min(920px,95vw)}
 .card details>summary {cursor:pointer;color:var(--blue);font-weight:650;padding:12px 0}
 .card details form {margin-bottom:20px}
 .card .bubble{overflow-wrap:anywhere}
+.insight {padding:16px;background:var(--wash);border-radius:14px}
+.insight strong {display:block;font-size:23px;margin:6px 0}
+.paper {display:flex;flex-direction:column;align-items:flex-start}
+.paper div {margin-top:auto;padding-top:12px}
+form summary {cursor:pointer;font-weight:650;color:var(--blue)}

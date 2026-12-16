@@ -1,3 +1,4 @@
+import * as insights from './insights.js'
 import * as research from './research.js'
 import * as meals from './meals.js'
 import * as studio from './studio.js'
@@ -212,8 +213,8 @@ function home(){
  return ui.dashboard({
    user:S.user, groups, days, today, weekday:weekday(), sessions:log('session'),
    plan:log('plan')[0], foods:log('food'), threads:S.threads,
-   exercises:cat('exercise'), articles:cat('article')
- })
+   exercises:cat('exercise'), articles:cat('article').reverse()
+ })+insights.widgets(S,log('session'),log('food'),cat('exercise'),today())
 }
 function results(items){return grid(empty(items.map(x=>card(tag(x.group||x.type||item(x.id).kind)+heading(x.name,x.equipment||x.author||x.location||'')+btn('View details →','detail',x.id,'plain'))).join(''),'No matches. Try another search.'))}
 function library(){
@@ -262,7 +263,7 @@ function setup(){
  dialog('Build your week',account.setupForm(S.user))
 }
 function workouts(){
- return row(primary('Generate plan','setup')+go('Progress'))+empty(log('plan').map(p=>card(heading(p.name,p.reason)+row(btn('Edit','edit',p.id)+btn('Duplicate','duplicate',p.id)+remove(p.id))+days.map(day=>{
+ return row(primary('Generate plan','setup')+go('Progress'))+empty(log('plan').map(p=>card(heading(p.name,p.reason)+insights.breakdown(p.rows,cat('exercise'))+row(btn('Edit','edit',p.id)+btn('Duplicate','duplicate',p.id)+remove(p.id))+days.map(day=>{
  const list=p.rows.filter(r=>r.day===day)
  return list.length?'<div class="line"><div class="spread"><b>'+day+'</b>'+btn('Log session','session',p.id+'-'+day)+'</div>'+list.map(r=>'<p>'+esc(r.name)+' · '+esc(r.sets)+' × '+esc(r.reps)+' · '+esc(r.rest)+'s rest</p>').join('')+'</div>':''
  }).join(''))).join(''),'Generate your first plan, then edit exercises and log sessions.')
@@ -271,7 +272,7 @@ function editor(){
  const names=cat('exercise').map(x=>x.name)
  dialog(mode==='plan'?'Review plan':'Record session',form('editor',field('name','Title',draft.name,'text','required')+(mode==='session'?field('date','Session date',draft.date,'date','required max="'+today()+'"'):'')+
  draft.rows.map((r,i)=>card(row(select('day'+i,'Day',days,r.day)+select('exercise'+i,'Movement',[...new Set([...names,r.name])],r.name))+
- row(...[ ['sets','reps','rest','kg'].map(k=>field(k+i,k==='rest'?'Rest (s)':k,r[k],'number','required min="'+(['sets','reps'].includes(k)?1:0)+'" max="1000" step="'+(k==='kg'?0.1:1)+'"')).join('') ])+btn('Remove','drop',i,'plain bad'))).join('')+
+ row(...[ ['sets','reps','rest','kg'].map(k=>field(k+i,k==='rest'?'Rest (s)':k,r[k],'number','required min="'+(['sets','reps'].includes(k)?1:0)+'" max="1000" step="'+(k==='kg'?0.1:1)+'"')).join('') ])+(mode==='session'?btn('Separate sets','splitSets',i):'')+btn('Remove','drop',i,'plain bad'))).join('')+
  btn('+ Add exercise','add'),mode==='plan'?'Save plan':'Save session'))
 }
 function readEditor(){
@@ -298,7 +299,7 @@ function progress(){
  const sessions=log('session').sort((a,b)=>b.date.localeCompare(a.date))
  const volume=x=>x.rows.reduce((t,r)=>t+r.sets*r.reps*r.kg,0)
  const max=Math.max(1,...sessions.map(volume))
- const best={}
+ const best=Object.create(null)
  sessions.forEach(x=>x.rows.forEach(r=>best[r.name]=Math.max(best[r.name]||0,+r.kg)))
  const dates=new Set(sessions.map(s=>s.date))
  const milestones=[1,5,10,25,50].map(n=>{
@@ -306,6 +307,7 @@ function progress(){
    return dates.size>=n?'<em>✓ '+label+'</em>':tag(label)
  }).join('')
  return card(heading('Milestones','40 XP per distinct training day. Rest days never subtract points.')+row(milestones))+
+ insights.comparePeriods(sessions,today(),filter)+
  card(heading('Session history','External volume = sets × reps × load in kg. Bodyweight movements count as zero external load.')+empty(sessions.map(x=>'<div class="line"><div class="spread"><b>'+esc(x.date)+' · '+esc(x.name)+'</b>'+volume(x).toFixed(1)+' kg'+remove(x.id)+'</div><div class="bar" style="width:'+100*volume(x)/max+'%"></div>'+x.rows.map(r=>'<div>'+esc(r.name)+' · '+esc(r.sets)+' × '+esc(r.reps)+' at '+esc(r.kg)+' kg</div>').join('')+'</div>').join(''),'Log a workout to see your history.'))+
  card(heading('Heaviest recorded loads')+empty(rowOfRecords(best),'Log your first session to see recorded loads here.'))+
  card(heading('Private check-ins')+form('measurement',row(field('date','Date',today(),'date','required')+field('name','Measurement or training note','','text','required')),'Save check-in')+log('measurement').map(x=>'<div class="line spread">'+esc(x.date)+' · '+esc(x.name)+remove(x.id)+'</div>').join(''))
@@ -316,7 +318,9 @@ function trainer(){
 function notifications(){
  if(profile().updates==='No')return card('Updates are disabled in Settings.')
  const last=log('read')[0]?.created||0
- return card(heading('Local updates','Updates are refreshed when you reload.')+row(btn('Mark all read','read')+btn('Refresh','refresh'))+
+ const scheduled=log('plan')[0]?.rows.filter(r=>r.day===weekday())||[]
+ const reminder=scheduled.length&&!log('session').some(x=>x.date===today())?card(heading('Today’s plan',scheduled.length+' movements scheduled. Adjust your plan if you need rest.')+go('Workouts')):''
+ return reminder+card(heading('Local updates','Updates are refreshed when you reload.')+row(btn('Mark all read','read')+btn('Refresh','refresh'))+
  empty([...S.notices,...S.threads.map(x=>({...x,created:x.changed||x.created,body:(x.kind==='appointment'?x.status+' · ':'')+studio.localText(x.body)})),...log('session').map(x=>({...x,body:'Session recorded · '+x.name}))].sort((a,b)=>b.created-a.created).map(x=>'<div class="line">'+(x.created>last?tag('New'):'')+' '+esc(x.body)+'</div>').join('')))
 }
 function settings(){
@@ -399,6 +403,13 @@ document.addEventListener('click',async e=>{
  if(a==='duplicate')draft.name+=' copy'
  if(day){draft.rows=draft.rows.filter(x=>x.day===day);draft.date=today()}
  editor();break}
+ case 'compact':await change('profile',{data:{layout:profile().layout==='Compact'?'Full':'Compact'}});break
+ case 'splitSets':{
+   readEditor()
+   const r=draft.rows[id]
+   if(!Number.isInteger(r.sets)||r.sets<2||draft.rows.length+r.sets>81)throw Error('Enter two or more sets, with at most 80 rows in total.')
+   draft.rows.splice(id,1,...Array.from({length:r.sets},()=>({...r,sets:1})))
+   editor();break}
  case 'add':case 'drop':readEditor()
  if(a==='drop')draft.rows.splice(id,1)
  else draft.rows.push({name:cat('exercise')[0].name,day:draft.rows.at(-1)?.day||weekday(),sets:1,reps:8,rest:90,kg:0})

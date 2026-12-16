@@ -17,3 +17,21 @@ test('Weekly groceries, portions and missing ingredients',()=>{
   assert.equal(nutrients(meal,[]),null)
   assert.equal(nutrients(meal,[...foods,...foods]),null)
 })
+import {streak,totals} from '../web/insights.js'
+import {generate} from '../web/planner.js'
+
+test('Progress periods and streaks include rest days, handle a year boundary and isolate exercise totals',()=>{
+ const rows=[{name:'Practice',sets:2,reps:4,kg:2},{name:'Other',sets:1,reps:3,kg:0}]
+ const list=['2026-12-29','2026-12-30','2027-01-05'].map(date=>({date,rows}))
+ assert.equal(streak(list,'2027-01-11'),2)
+ assert.equal(streak(list,'2027-01-19'),0)
+ assert.deepEqual(totals(list,'Practice','2026-12-29','2026-12-31'),{days:2,sets:4,reps:16,kg:32})
+})
+test('Custom plan honors priority, preferred exercise, setting and explicit exclusions',()=>{
+ const profile={Mon:'on',Wed:'on',split:'Custom',focusMon:'Legs',focusWed:'Arms',place:'Home',equipment:'All',duration:21,prefer:'curl',avoid:'hammer'}
+ const movements=seed.filter(([kind])=>kind==='exercise').map(x=>x[1])
+ const {rows}=generate(profile,[...movements,{name:'Machine',group:'Legs',equipment:'Machine'}])
+ assert.ok(rows.every(r=>movements.some(m=>m.name===r.name&&m.group===(r.day==='Mon'?'Legs':'Arms'))))
+ assert.equal(rows.find(r=>r.day==='Wed').name,'Band curl')
+ assert.ok(rows.every(r=>r.name!=='Hammer curl'))
+})
