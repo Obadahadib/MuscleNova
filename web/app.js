@@ -23,28 +23,75 @@ const heading=(title,body='')=>`<h2>${esc(title)}</h2><p>${esc(body)}</p>`
 const form=(a,html,t)=>`<form data-f="${a}">${html}${submit(t)}</form>`
 const logo='<div class="logo"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#174fee"/><path d="M5 25L13 10L18 21L24 10L31 25" stroke="white" fill="none" stroke-width="4"/><circle cx="27" cy="8" r="3" fill="#bcff67"/></svg>Muscle<span>Nova</span></div>'
 function dialog(title,content){
- modal.innerHTML='<div class="spread"><h2>'+esc(title)+'</h2>'+btn('Close','close','','plain')+'</div>'+content
+ modal.innerHTML='<div class="spread"><h2 id="dialog-title">'+esc(title)+'</h2>'+btn('Close','close','','plain')+'</div>'+content
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-function notice(msg){
- clearTimeout(noticeTimer)
- const el=modal.open?(modal.querySelector('.error')||modal.appendChild(document.createElement('p'))):$('#toast')
- if(modal.open)el.className='error bad'
- el.textContent=msg;el.scrollIntoView({block:'nearest'});noticeTimer=setTimeout(()=>el.textContent='',4500)
+const statusSlot = '<span class="status-slot"><span id="toast" role="status" aria-atomic="true"></span><small>Local edition</small></span>'
+
+function notice(msg) {
+  clearTimeout(noticeTimer)
+  const el = $('#toast')
+  if (!el) return
+  el.textContent = msg
+  noticeTimer = setTimeout(() => { el.textContent = '' }, 3500)
 }
-async function request(action,params={}){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params})})
- const v=await r.json();if(v.error)throw Error(v.error);return v
+
+function showError(message) {
+  const parent = modal.open ? modal : $('main')
+  let alert = parent.querySelector('.error')
+  if (!alert) {
+    alert = document.createElement('p')
+    alert.className = 'error'
+    alert.setAttribute('role', 'alert')
+    parent.prepend(alert)
+  }
+  alert.textContent = message
+  alert.scrollIntoView({ block: 'nearest' })
 }
-async function refresh(){S=await request('state');render()}
-async function change(action,b,msg='Saved'){await request(action,b);modal.close();await refresh();notice(msg)}
+
+async function request(action, params = {}) {
+  const timeout = AbortSignal.timeout(15000)
+  let response
+  try {
+    response = await fetch('/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ...params }), signal: timeout
+    })
+  } catch {
+    throw Error('Connection interrupted. Check the local server and refresh before retrying.')
+  }
+  let data
+  try { data = await response.json() }
+  catch { throw Error('Unexpected server response. Refresh the page to try again.') }
+  if (data.error || !response.ok) throw Error(data.error || 'The request could not be completed.')
+  return data
+}
+
+async function refresh() {
+  try {
+    S = await request('state')
+  } catch {
+    root.innerHTML = '<main class="boot"><h1>Unable to load MuscleNova</h1>' +
+      '<p role="alert">Check that your local server is running. Your last change may have been saved.</p>' +
+      primary('Try again', 'retry') + '</main>'
+    return false
+  }
+  render()
+  return true
+}
+
+async function change(action, data, message = 'Saved') {
+  await request(action, data)
+  modal.close()
+  if (await refresh()) notice(message)
+}
 const save=(kind,data,id)=>change('save',{kind,data,id})
 function auth(register){
  dialog(register?'Join MuscleNova':'Welcome back',form(register?'register':'login',(register?field('name','First name','','text','required maxlength="60"'):'')+field('email','Email','','email','required')+field('password','Password · 12 characters minimum','','password','required minlength="12" maxlength="128"'),register?'Create account':'Sign in')+'<p>Local development account. Use sample information and a unique password.</p>')
 }
 function landing(){
- return `<main class="landing"><nav>${logo}${row(btn('Sign in','login')+primary('Get started','register'))}</nav>
+ return `<main class="landing"><nav>${logo}${statusSlot}${row(btn('Sign in','login')+primary('Get started','register'))}</nav>
  <section class="hero"><small class="over">TRAINING • SCIENCE • PROGRESS</small><h1>Make every<br>session count.</h1><p>Build your week, learn how your muscles move, and track your training in one place.</p>${btn('Build my plan →','register','','green')}</section><br>`+grid([['01','Plan your week','Choose your equipment, schedule and priorities. Edit every session.'],['02','Learn the movements','Explore five muscle groups with exercise cues and local demo coaches.'],['03','See your progress','Review sessions, training volume and milestones over time.']].map(([n,t,p])=>card(tag(n)+'<br><br>'+heading(t,p))).join(''))+'</main>'
 }
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M2 9v6M6 5v14M6 12h12M18 5v14M22 9v6','M3 4h7v16H3z M14 4h7v16h-7z','M12 3v2M3 8h18M12 8v6L7 22M12 14l5 8','M3 4h18v13H9l-6 4z M8 10h8','M3 9h18Q20 21 12 21T3 9M12 8Q12 2 17 2','M3 19V5L12 8L21 5V19L12 22zM12 8v14','M3 20h18M5 16l5-6 4 3 6-9','M5 21a7 7 0 0114 0M12 3a4 4 0 100 8 4 4 0 000-8','M4 17h16l-2-4V9a6 6 0 00-12 0v4zM10 21h4','M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M9 16v4','M3 21V3h18v18zM3 9h18M9 9v12']
@@ -53,7 +100,7 @@ function render(){
  const views={Overview:home,Workouts:workouts,Exercises:library,Anatomy:anatomy,Coaches:coaches,Nutrition:nutrition,Research:library,Progress:progress,Trainer:trainer,Notifications:notifications,Settings:settings}
  if(S.user.role==='admin')views.Admin=admin
  if(!views[page])page='Overview'
- root.innerHTML=`<aside>${logo}${Object.keys(views).map((p,i)=>(i===0?'<small>Workspace</small>':i===8?'<small>Account</small>':'')+`<button data-a="go" data-v="${p}" class="${page===p?'active':''}"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${p}</button>`).join('')}${btn('Sign out','logout')}</aside><div><header>${btn('☰ Menu','menu','','mobile')}<form data-f="search"><input type="search" name="q" placeholder="Search MuscleNova…" aria-label="Search MuscleNova" required></form>${row(tag('Local edition')+btn(S.user.name[0].toUpperCase(),'go','Settings','avatar'))}</header><main class="stack">${page==='Overview'?'':'<h1>'+page+'</h1>'}${views[page]()}</main></div>`
+ root.innerHTML=`<aside>${logo}${Object.keys(views).map((p,i)=>(i===0?'<small>Workspace</small>':i===8?'<small>Account</small>':'')+`<button data-a="go" data-v="${p}" class="${page===p?'active':''}"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${p}</button>`).join('')}${btn('Sign out','logout')}</aside><div><header>${btn('☰ Menu','menu','','mobile')}<form data-f="search"><input type="search" name="q" placeholder="Search MuscleNova…" aria-label="Search MuscleNova" required></form>${row(statusSlot+btn(S.user.name[0].toUpperCase(),'go','Settings','avatar'))}</header><main class="stack">${page==='Overview'?'':'<h1>'+page+'</h1>'}${views[page]()}</main></div>`
  if(page==='Anatomy')atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()})
 }
 function home(){
@@ -136,7 +183,12 @@ function progress(){
  const max=Math.max(1,...sessions.map(volume))
  const best={}
  sessions.forEach(x=>x.rows.forEach(r=>best[r.name]=Math.max(best[r.name]||0,+r.kg)))
- return card(heading('Milestones','40 XP per distinct training day. Rest days never subtract points.')+row([1,5,10,25,50].map(n=>new Set(sessions.map(s=>s.date)).size>=n?'<em>✓ '+n+' days</em>':tag(n+' days')).join('')))+
+ const dates=new Set(sessions.map(s=>s.date))
+ const milestones=[1,5,10,25,50].map(n=>{
+   const label=n===1?'1 day':n+' days'
+   return dates.size>=n?'<em>✓ '+label+'</em>':tag(label)
+ }).join('')
+ return card(heading('Milestones','40 XP per distinct training day. Rest days never subtract points.')+row(milestones))+
  card(heading('Session history','External volume = sets × reps × load in kg. Bodyweight movements count as zero external load.')+empty(sessions.map(x=>'<div class="line"><div class="spread"><b>'+esc(x.date)+' · '+esc(x.name)+'</b>'+volume(x).toFixed(1)+' kg'+remove(x.id)+'</div><div class="bar" style="width:'+100*volume(x)/max+'%"></div>'+x.rows.map(r=>'<div>'+esc(r.name)+' · '+esc(r.sets)+' × '+esc(r.reps)+' at '+esc(r.kg)+' kg</div>').join('')+'</div>').join(''),'Log a workout to see your history.'))+
  card(heading('Heaviest recorded loads')+row(Object.entries(best).map(([k,v])=>tag(k+' · '+v+' kg')).join('')))+
  card(heading('Private check-ins')+form('measurement',row(field('date','Date',today(),'date','required')+field('name','Measurement or training note','','text','required')),'Save check-in')+log('measurement').map(x=>'<div class="line spread">'+esc(x.date)+' · '+esc(x.name)+remove(x.id)+'</div>').join(''))
@@ -172,6 +224,7 @@ document.addEventListener('click',async e=>{
  const {a,v}=b.dataset,id=+v
  try{
  switch(a){
+ case 'retry':root.innerHTML='<main class="boot" role="status">Loading MuscleNova…</main>';await refresh();break
  case 'menu':$('aside').classList.toggle('open');break
  case 'go':modal.close();filter={};page=v;render();scrollTo(0,0);break
  case 'login':case 'register':auth(a==='register');break
@@ -186,7 +239,7 @@ document.addEventListener('click',async e=>{
  case 'fav':{
  const old=log('favorite').find(x=>x.ref===id)
  if(old)await request('remove',{id:old.id});else await request('save',{kind:'favorite',data:{ref:id}})
- await refresh();details(id);break}
+ if(await refresh())details(id);break}
  case 'pick':compare=compare.includes(id)?compare.filter(x=>x!==id):[...compare,id];modal.close();render();break
  case 'compare':dialog('Compare movements',empty(compare.map(i=>item(i)?.data).filter(Boolean).map(x=>card(heading(x.name,x.muscle+' · '+x.difficulty)+row(tag(x.equipment)+tag(x.type))+'<p>'+esc(x.detail)+'</p>'+btn('Remove','pick',S.catalog.find(c=>c.data===x).id))).join(''),'Open exercise details to add movements.'));break
  case 'setup':setup();break
@@ -217,12 +270,17 @@ document.addEventListener('click',async e=>{
  link.href=URL.createObjectURL(new Blob([JSON.stringify({user:S.user,entries:S.entries,threads:S.threads.filter(x=>x.client===S.user.id&&x.kind!=='note')},null,2)],{type:'application/json'}))
  link.download='MuscleNova.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);break}
  }
- }catch(err){notice(err.message)}
+ }catch(err){showError(err.message)}
 })
 document.addEventListener('submit',async e=>{
  e.preventDefault()
  const f=e.target.dataset.f,d=Object.fromEntries(new FormData(e.target))
- const button=e.submitter;if(button)button.disabled=true
+ const button=e.submitter
+ e.target.closest('dialog, main, header')?.querySelector('.error')?.remove()
+ if (button) {
+   button.disabled=true
+   button.setAttribute('aria-busy','true')
+ }
  try{
  switch(f){
  case 'register':case 'login':page='Overview';await change(f,d,'Welcome');break
@@ -247,6 +305,8 @@ document.addEventListener('submit',async e=>{
  const published=d.status==='Published';delete d.status
  await change(f,{kind:editing.kind,id:editing.id,data:d,published});break}
  }
- }catch(err){notice(err.message)}finally{if(button)button.disabled=false}
+ }catch(err){showError(err.message)}finally{
+   if(button){button.disabled=false; button.removeAttribute('aria-busy')}
+ }
 })
-refresh().catch(e=>notice(e.message))
+refresh().catch(e=>showError(e.message))

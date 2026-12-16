@@ -57,6 +57,27 @@ async function logout(page) {
   assert.equal(await page.locator('aside').count(), 0)
 }
 
+async function feedbackClear(page, target) {
+  const toast = page.locator('#toast')
+  assert.equal(await toast.evaluate(el => getComputedStyle(el).position), 'static')
+  await target.scrollIntoViewIfNeeded()
+  const clear = await target.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return el.contains(hit)
+  })
+  assert.ok(clear, 'The center of the control should be available')
+}
+
+async function retryStartup(page) {
+  // A local response replaces one state request. No real network outage needed.
+  await page.route('**/api', route => route.fulfill({ json: { error: 'Test failure' } }), { times: 1 })
+  await page.reload()
+  await heading(page, 'Unable to load MuscleNova')
+  await button(page, 'Try again').click()
+  await shown(button(page, 'Sign in'))
+}
+
 async function workout(page, account) {
   const modal = dialog(page)
   const title = 'Example week'
@@ -91,6 +112,10 @@ async function workout(page, account) {
   await hidden(modal)
   await go(page, 'Progress')
   await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
+  await shown(text(page, '✓ 1 day'))
+  await shown(text(page, '5 days'))
+  await feedbackClear(page, button(page, 'Save check-in'))
+  await page.evaluate(() => window.scrollTo(0,0))
   await screenshot(page, 'progress-saved')
   // Revisit after a reload for a stable view without transient save notices.
   await page.reload()
@@ -100,6 +125,10 @@ async function workout(page, account) {
   await logout(page)
   await authenticate(page, account, false)
   await shown(text(page, 'Level 1 · 40 XP'))
+  await shown(text(page.locator('#toast'), 'Welcome'))
+  const statusBox = await page.locator('#toast').boundingBox()
+  const weekBox = await page.locator('.days').boundingBox()
+  assert.ok(statusBox.y + statusBox.height <= weekBox.y, 'Header status clears calendar')
   await screenshot(page, 'dashboard-welcome')
   await page.reload()
   await shown(text(page, 'Level 1 · 40 XP'))
@@ -224,6 +253,7 @@ test('MuscleNova browser baseline', async t => {
       const second = { name: 'Jordan', email: 'jordan@example.test', password: randomUUID() }
       const page = await openPage(view, browser, origin, viewport)
       await shown(button(page, 'Sign in'))
+      await view.test('Retry recovers a failed startup', () => retryStartup(page))
       await layout(page, 'Landing')
       await screenshot(page, 'landing')
       await button(page, 'Sign in').focus()
