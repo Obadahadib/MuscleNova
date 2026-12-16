@@ -343,7 +343,11 @@ test('MuscleNova browser baseline', async t => {
 })
 
 const section = (page, name) => button(page.locator('.settings nav'), name).click()
-const viewportShot = (page, name) => screenshot(page, name, {x: 0, y: 0, ...page.viewportSize()})
+async function viewportShot(page, name) {
+  // A phone may have scrolled to reach the button that opened the dialog.
+  const offset = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }))
+  await screenshot(page, name, { ...offset, ...page.viewportSize() })
+}
 
 async function loginForm(page, member) {
   const modal = dialog(page)

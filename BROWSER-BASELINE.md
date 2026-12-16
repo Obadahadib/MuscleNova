@@ -1,5 +1,25 @@
 # MuscleNova browser verification
 
+## Phase 1.3 · 16 December 2026
+
+The clean checkout passed all 14 Node test entries, with zero skipped. The browser suite ran 30 scenarios and reported 38 passing entries including eight parent groups. The earlier baseline is preserved below.
+
+| Chromium viewport | Existing scenarios | Account scenarios |
+| --- | --- | --- |
+| 1360 × 850 | 7 of 7 | 3 of 3 |
+| 768 × 1024 | 7 of 7 | 3 of 3 |
+| 390 × 844 | 7 of 7 | 3 of 3 |
+
+### Account workflows
+
+1. Switch from sign-in to registration, check password visibility, edit a fictional profile, reject a schedule with no days, save two days and check that the next plan reuses them after reload. Confirm that planning preserves the profile notes and notification choice.
+2. Open two browser sessions. End the other session and verify its next session check clears the page. Sign in again, reject mismatched new passwords, change the password and verify that both sessions end.
+3. Issue a one-time code on the local test machine, reset the password, sign in with the replacement and confirm the earlier session has ended. Download the JSON, read the exported name, check for omitted password and session fields and delete the test account.
+
+The Node checks include a version 1 database upgrade with fictional records, account isolation, schedule replacement, invalid profile input, password changes, expired, superseded and reused codes, and both operator recovery paths. The tests use disposable databases. No existing project database is used for testing.
+
+Each viewport adds seven screenshots covering sign-in, registration, profile, training, sessions, password change and recovery. The screenshot helper checks that credential inputs are empty. These checks used Node 24.24.0, Playwright 1.62.1 and Chromium 158.0.8127.0 on Linux with the executable override described below. Touch-enabled viewports simulate a tablet and phone. Physical devices, Safari and Firefox remain untested. This is a local functional check. Production security review, email verification and hosted recovery remain outside scope.
+
 ## Phase 1.2 · 16 December 2026
 
 The development build passed all 11 Node test entries. Chromium ran seven scenarios at each of three sizes with no failures. The browser runner counts 25 entries including four grouping tests. The earlier baseline is preserved below for comparison.
