@@ -149,13 +149,13 @@ function api(b,hash,res){
  }else check(false,'Unknown action')
  return {}
 }
-http.createServer(async(req,res)=>{
+export const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  try{
  const host=req.headers.host
- check(['localhost:'+port,'127.0.0.1:'+port].includes(host),'Local connections only',403)
+ check(['localhost:'+req.socket.localPort,'127.0.0.1:'+req.socket.localPort].includes(host),'Local connections only',403)
  if(req.method==='GET'){
  const file=req.url==='/'?'index.html':req.url.slice(1)
  check(files.includes(file),'Missing file',404)
@@ -177,4 +177,9 @@ http.createServer(async(req,res)=>{
  res.setHeader('Content-Type','application/json')
  res.end(JSON.stringify(api(b,h,res)))
  }catch(e){res.statusCode=e.status||400;res.end(JSON.stringify({error:e.status?e.message:'Unable to process request'}))}
-}).listen(port,'127.0.0.1',()=>console.log('MuscleNova http://127.0.0.1:'+port))
+}).listen(port,'127.0.0.1',()=>console.log('MuscleNova http://127.0.0.1:'+server.address().port))
+server.on('error',err=>{
+ if(err.code!=='EADDRINUSE')throw err
+ console.error('Port '+port+' is in use. Stop the previous server with Ctrl+C before starting this copy.')
+ process.exitCode=1
+})
