@@ -2,21 +2,28 @@ import http from 'node:http'
 import {readFileSync} from 'node:fs'
 import {one,all,run,decode,token,digest,password,match} from './db/store.js'
 import {route} from './ai/provider.js'
+import {changePassword,recoverPassword,sessionInfo,validPassword} from './db/accounts.js'
+import {updateProfile} from './web/preferences.js'
 import {groups} from './db/seed.js'
 const port=Number(process.env.PORT||3000)
-const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg']
+const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js']
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
 const catalog=()=>all('SELECT * FROM catalog').map(decode)
 const history=id=>all('SELECT * FROM entries WHERE owner=? ORDER BY id DESC',id).map(decode)
-const getUser=hash=>one('SELECT id,email,name,role,profile FROM users JOIN sessions ON users.id=sessions.user WHERE hash=? AND expires>?',hash,Date.now())
+const getUser=hash=>one('SELECT id,email,name,role,profile,expires FROM users JOIN sessions ON users.id=sessions.user WHERE hash=? AND expires>?',hash,Date.now())
 function api(b,hash,res){
  const {action:a,kind:k,id,data:d}=b, now=Date.now()
  const cookie=(s,age)=>res.setHeader('Set-Cookie','nova='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age)
+ if(a==='recover'){
+   check(validPassword(b.password),'Use a password of 12–128 characters.')
+   check(recoverPassword(String(b.email).trim().toLowerCase(),b.code,b.password),'Invalid or expired recovery code. Request a new code from the local operator.')
+   return {}
+ }
  if(a==='login'||a==='register'){
  const email=String(b.email).trim().toLowerCase()
- check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&email.length<255&&str(b.password,128)&&b.password.length>=12,'Enter a valid email and a password of 12–128 characters.')
+ check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&email.length<255&&validPassword(b.password),'Enter a valid email and a password of 12–128 characters.')
  let u=one('SELECT * FROM users WHERE email=?',email)
  if(a==='register'){
  check(!u&&str(b.name,60),'Check your name or try signing in.')
@@ -25,7 +32,8 @@ function api(b,hash,res){
  }else check(u&&match(b.password,u.password),'Invalid credentials',401)
  const s=token()
  run('DELETE FROM sessions WHERE hash=? OR expires<=?',hash,now)
- run('INSERT INTO sessions VALUES(?,?,?)',digest(s),u.id,now+86400000)
+ check(run('INSERT INTO sessions SELECT ?,id,? FROM users WHERE id=? AND password=?',
+   digest(s),now+86400000,u.id,u.password).changes,'Please sign in again.',401)
  cookie(s,86400)
  return {}
  }
@@ -33,9 +41,24 @@ function api(b,hash,res){
  if(a==='state'&&!u)return {}
  check(u,'Please sign in',401)
  const uid=u.id
+ // A different tab can replace the cookie while an old form is still open.
+ if('expectedUser' in b)check(b.expectedUser===uid,'Account changed. Please reload.',401)
+ const expires=u.expires
+ delete u.expires
+ if(a==='session')return sessionInfo(uid,expires)
+ if(a==='logoutOthers'){
+   run('DELETE FROM sessions WHERE user=? AND hash<>?',uid,hash)
+   return {}
+ }
+ if(a==='changePassword'){
+   check(validPassword(b.password)&&b.password!==b.current,'Choose a different password of 12–128 characters.')
+   check(changePassword(uid,b.current,b.password),'Incorrect current password.')
+   cookie('',0)
+   return {}
+ }
  if(a==='state'){
  const threads=staff?all('SELECT coaching.*,users.name FROM coaching JOIN users ON users.id=client ORDER BY coaching.id DESC'):all("SELECT * FROM coaching WHERE client=? AND kind!='note' ORDER BY id DESC",uid)
- return {user:{...u,profile:JSON.parse(u.profile)},catalog:catalog().filter(c=>admin||c.published).map(c=>{
+ return {session:sessionInfo(uid,expires),user:{...u,profile:JSON.parse(u.profile)},catalog:catalog().filter(c=>admin||c.published).map(c=>{
  if(c.kind==='coach'&&!admin)delete c.data.prompt
  return c}),entries:history(uid),threads,users:admin?all('SELECT id,name,email,role,created FROM users'):[],usage:admin?all("SELECT json_extract(data,'$.group') AS coach,count(*) AS total FROM entries WHERE kind='chat' GROUP BY coach"):[]}
  }
@@ -47,8 +70,9 @@ function api(b,hash,res){
  run('DELETE FROM sessions WHERE hash=?',hash);cookie('',0);return {}
  }
  if(a==='profile'){
- check(str(d.name,60)&&Object.values(d).every(x=>typeof x==='string'&&x.length<=500))
- run('UPDATE users SET name=?,profile=? WHERE id=?',d.name,JSON.stringify(d),uid)
+ const profile=updateProfile(u,d)
+ check(profile,'Check your name, training days and preferences.')
+ run('UPDATE users SET name=?,profile=? WHERE id=?',profile.name,JSON.stringify(profile),uid)
  }else if(a==='remove'){
  check(run('DELETE FROM entries WHERE id=? AND owner=?',id,uid).changes,'Record unavailable',404)
  }else if(a==='save'){
@@ -110,7 +134,7 @@ http.createServer(async(req,res)=>{
  let b
  try{b=JSON.parse(raw)}catch{check(false)}
  check(b&&typeof b.action==='string')
- if(['register','login','close'].includes(b.action)){
+ if(['register','login','close','recover','changePassword'].includes(b.action)){
  const key=req.socket.remoteAddress, hits=(limits.get(key)||[]).filter(t=>t>Date.now()-60000)
  check(hits.length<15,'Try again in one minute',429);limits.set(key,[...hits,Date.now()])
  }

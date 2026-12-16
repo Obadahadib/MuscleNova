@@ -17,3 +17,24 @@ export const digest=s=>createHash('sha256').update(s).digest('hex')
 export function password(s,salt=token()){return salt+':'+scryptSync(s,salt,64,{N:32768,maxmem:67108864}).toString('hex')}
 export function match(s,p){return timingSafeEqual(Buffer.from(password(s,p.split(':')[0])),Buffer.from(p))}
 export const decode=r=>({...r,data:JSON.parse(r.data)})
+
+// Synchronous operations only. Password replacement and session revocation
+// must succeed together, even when the operator is using a second process.
+export function transaction(work) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = work()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+if (one('PRAGMA user_version').user_version === 1) {
+  transaction(() => {
+    db.exec(readFileSync(new URL('002.sql', import.meta.url), 'utf8'))
+    db.exec('PRAGMA user_version=2')
+  })
+}
