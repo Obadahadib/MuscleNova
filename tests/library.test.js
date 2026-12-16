@@ -56,7 +56,7 @@ test('All starter links resolve and admin changes respect member access and stab
   const exercises=rows.filter(x=>x.kind==='exercise')
   assert.deepEqual([...new Set(muscles.map(x=>x.data.group))],['Arms','Shoulders','Chest','Back','Legs'])
   assert.equal(muscles.length,49)
-  assert.equal(exercises.length,38)
+  assert.equal(exercises.length,60)
   const linked=new Set()
   for(const {data} of exercises) {
     const {primary,secondary,related}=data.targets

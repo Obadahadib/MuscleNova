@@ -1,0 +1,28 @@
+ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0 CHECK(suspended IN (0,1));
+ALTER TABLE coaching ADD COLUMN plan TEXT CHECK(json_valid(plan) OR plan IS NULL);
+ALTER TABLE coaching ADD COLUMN changed INTEGER;
+CREATE TABLE availability(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ staff INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+ starts INTEGER NOT NULL UNIQUE,
+ booking INTEGER UNIQUE REFERENCES coaching ON DELETE SET NULL
+);
+CREATE TABLE clients(
+ client INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+ trainer INTEGER REFERENCES users ON DELETE SET NULL,
+ sharing INTEGER NOT NULL DEFAULT 0 CHECK(sharing IN (0,1)),
+ stage TEXT NOT NULL DEFAULT 'New' CHECK(stage IN ('New','Active','Paused','Closed'))
+);
+INSERT INTO clients(client) SELECT DISTINCT client FROM coaching;
+CREATE INDEX coach_by_staff ON clients(trainer);
+CREATE TABLE coach_activity(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ owner INTEGER REFERENCES users ON DELETE CASCADE,
+ specialty TEXT NOT NULL, created INTEGER NOT NULL,
+ outcome TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0, micros INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX recent_activity ON coach_activity(owner,created);
+CREATE TABLE notices(id INTEGER PRIMARY KEY AUTOINCREMENT,
+ owner INTEGER REFERENCES users ON DELETE CASCADE,
+ body TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX member_notices ON notices(owner,created);

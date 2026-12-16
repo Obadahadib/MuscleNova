@@ -48,3 +48,14 @@ if (one('PRAGMA user_version').user_version === 2) {
     db.exec('PRAGMA user_version=3')
   })
 }
+
+import { expand } from './expansion.js'
+import { extras } from './reading.js'
+if (one('PRAGMA user_version').user_version === 3) {
+  transaction(() => {
+    if (one('PRAGMA user_version').user_version !== 3) return
+    db.exec(readFileSync(new URL('004.sql',import.meta.url),'utf8'))
+    expand({all,run,decode},extras)
+    db.exec('PRAGMA user_version=4')
+  })
+}
