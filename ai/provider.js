@@ -4,7 +4,7 @@ export function route(catalog, group, question, usage, config, provider) {
  const coach=catalog.find(c=>c.kind==='coach'&&c.published&&c.data.group===group)
  if(!coach) throw Error('Disabled coach')
  if(!config?.live || !config.enabledGroups?.includes(group))
-  return {...answer(catalog,group,question),provider:'demo',costMicros:0,tokens:0}
+  return {...answer(catalog,group,question,config?.profile),provider:'demo',costMicros:0,tokens:0}
  if(!provider || !Number.isSafeInteger(config.maxRequests) || config.maxRequests<=usage.calls ||
     !Number.isSafeInteger(config.maxMicros) || !Number.isSafeInteger(config.reserveMicros) ||
     config.reserveMicros<=0 || config.maxMicros<usage.spend+config.reserveMicros)

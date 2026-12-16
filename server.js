@@ -1,3 +1,5 @@
+import {workspace,coaching,manageAccount,notify} from './db/coaching.js'
+import {specialties} from './ai/demo.js'
 import {catalog,editLibrary} from './db/catalog.js'
 import http from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -12,8 +14,15 @@ const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
 
+function validPlan(d){
+ return str(d?.name)&&Array.isArray(d.rows)&&d.rows.length>0&&d.rows.length<=80&&d.rows.every(r=>
+   str(r?.name)&&['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].includes(r.day)&&
+   ['sets','reps','rest','kg'].every(f=>Number.isFinite(r[f])&&r[f]>=0&&r[f]<=1000)&&
+   Number.isInteger(r.sets)&&Number.isInteger(r.reps)&&r.sets>0&&r.reps>0)
+}
+const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value).toISOString().slice(0,10)===value
 const history=id=>all('SELECT * FROM entries WHERE owner=? ORDER BY id DESC',id).map(decode)
-const getUser=hash=>one('SELECT id,email,name,role,profile,expires FROM users JOIN sessions ON users.id=sessions.user WHERE hash=? AND expires>?',hash,Date.now())
+const getUser=hash=>one('SELECT id,email,name,role,profile,expires FROM users JOIN sessions ON users.id=sessions.user WHERE suspended=0 AND hash=? AND expires>?',hash,Date.now())
 function api(b,hash,res){
  const {action:a,kind:k,id,data:d}=b, now=Date.now()
  const cookie=(s,age)=>res.setHeader('Set-Cookie','nova='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age)
@@ -30,7 +39,7 @@ function api(b,hash,res){
  check(!u&&str(b.name,60),'Check your name or try signing in.')
  run('INSERT INTO users(email,name,password,created) VALUES(?,?,?,?)',email,b.name.trim(),password(b.password),now)
  u=one('SELECT * FROM users WHERE email=?',email)
- }else check(u&&match(b.password,u.password),'Invalid credentials',401)
+ }else check(u&&!u.suspended&&match(b.password,u.password),'Invalid credentials',401)
  const s=token()
  run('DELETE FROM sessions WHERE hash=? OR expires<=?',hash,now)
  check(run('INSERT INTO sessions SELECT ?,id,? FROM users WHERE id=? AND password=?',
@@ -38,7 +47,7 @@ function api(b,hash,res){
  cookie(s,86400)
  return {}
  }
- const u=getUser(hash), admin=u?.role==='admin', staff=u&&u.role!=='member'
+ const u=getUser(hash), admin=u?.role==='admin'
  if(a==='state'&&!u)return {}
  if(a==='session'&&(!u||('expectedUser' in b&&b.expectedUser!==u.id)))return {count:0}
  check(u,'Please sign in',401)
@@ -59,11 +68,18 @@ function api(b,hash,res){
    return {}
  }
  if(a==='state'){
- const threads=staff?all('SELECT coaching.*,users.name FROM coaching JOIN users ON users.id=client ORDER BY coaching.id DESC'):all("SELECT * FROM coaching WHERE client=? AND kind!='note' ORDER BY id DESC",uid)
+ const shared=workspace(u)
  return {session:sessionInfo(uid,expires),user:{...u,profile:JSON.parse(u.profile)},catalog:catalog().filter(c=>admin||c.published).map(c=>{
- if(c.kind==='coach'&&!admin)delete c.data.prompt
- return c}),entries:history(uid),threads,users:admin?all('SELECT id,name,email,role,created FROM users'):[],usage:admin?all("SELECT json_extract(data,'$.group') AS coach,count(*) AS total FROM entries WHERE kind='chat' GROUP BY coach"):[]}
+ if(c.kind==='coach'){
+   c.data.focus=specialties[c.data.group].focus
+   if(!admin){delete c.data.prompt;delete c.data.keywords}
  }
+ return c}),entries:history(uid),...shared,
+ users:admin?all('SELECT id,name,email,role,created,suspended,EXISTS(SELECT 1 FROM sessions WHERE user=users.id AND expires>?) AS active FROM users',now):[],
+ usage:admin?all("SELECT specialty AS coach,count(*) AS total,sum(micros) AS micros,sum(tokens) AS tokens,sum(outcome!='demo') AS errors FROM coach_activity GROUP BY specialty"):[]}
+ }
+ if(a==='manage')return manageAccount(u,b)
+ if(['contact','decision','slot','client','sharing'].includes(a))return coaching(u,b,validPlan)
  if(a==='logout'||a==='close'){
  if(a==='close'){
  check(match(String(b.password),one('SELECT password FROM users WHERE id=?',uid).password),'Incorrect password')
@@ -87,26 +103,26 @@ function api(b,hash,res){
    if(duplicate)run("DELETE FROM entries WHERE owner=? AND kind=? AND json_extract(data,'$.ref')=?",uid,k,d.ref)
  }
  if(k==='plan'||k==='session'){
- check(str(d.name)&&Array.isArray(d.rows)&&d.rows.length>0&&d.rows.length<=80&&d.rows.every(r=>str(r.name)&&str(r.day)&&['sets','reps','rest','kg'].every(f=>Number.isFinite(+r[f])&&+r[f]>=0&&+r[f]<=1000)&&r.sets>0&&r.reps>0),'Check exercises, sets and repetitions.')
+ check(validPlan(d),'Check exercises, sets and repetitions.')
  }
+ if(['session','meal','food','measurement'].includes(k))check(validDate(d.date),'Choose a valid date.')
+ if(k==='meal'||k==='measurement')check(str(d.name)&&(!d.ingredients||str(d.ingredients,2500)))
+ if(k==='meal'&&d.servings!==undefined)check(Number.isInteger(d.servings)&&d.servings>0&&d.servings<=20)
  if(k==='food'||k==='custom')check(str(d.name)&&['protein','fat','kcal','carbs'].every(f=>Number.isFinite(+d[f])&&+d[f]>=0&&+d[f]<10000),'Check food values.')
  if(k==='chat'){
  check(str(d.question,700)&&groups.includes(d.group))
- Object.assign(d,route(catalog(),d.group,d.question,{calls:0,spend:0},{live:false}))
+ const activity=(outcome)=>run('INSERT INTO coach_activity(owner,specialty,created,outcome) VALUES(?,?,?,?)',uid,d.group,now,outcome)
+ check(one('SELECT count(*) AS n FROM coach_activity WHERE owner=? AND created>?',uid,now-60000).n<30,'Please pause for a minute.',429)
+ const {group,question}=d
+ for(const key of Object.keys(d))delete d[key]
+ try{
+   Object.assign(d,{group,question},route(catalog(),group,question,{calls:0,spend:0},{live:false,profile:JSON.parse(u.profile)}))
+   activity('demo')
+ }catch{activity('unavailable');check(false,'Coach unavailable.',409)}
  }
  if(id){
  check(k==='plan'&&run("UPDATE entries SET data=? WHERE owner=? AND kind='plan' AND id=?",JSON.stringify(d),uid,id).changes)
  }else run('INSERT INTO entries(owner,kind,data,created) VALUES(?,?,?,?)',uid,k,JSON.stringify(d),now)
- }else if(a==='contact'){
- check(str(b.body,2500))
- const client=staff?b.client:uid
- check(staff?['reply','note','assignment'].includes(k):['message','appointment','consultation','plan request'].includes(k),'Access denied',403)
- check(one('SELECT id FROM users WHERE id=?',client)&&(!staff||one('SELECT id FROM coaching WHERE client=?',client)))
- run('INSERT INTO coaching(client,staff,kind,body,created) VALUES(?,?,?,?,?)',client,staff?uid:null,k,b.body,now)
- }else if(a==='decision'){
- check(staff,'Access denied',403)
- check(['Accepted','Declined','Completed'].includes(b.status))
- check(run("UPDATE coaching SET status=? WHERE id=? AND kind='appointment'",b.status,id).changes)
  }else if(a==='content'){
  check(admin,'Access denied',403)
  check(['article','coach','exercise','muscle','food','recipe','trainer'].includes(k))
@@ -116,9 +132,16 @@ function api(b,hash,res){
  check(str(d.name)&&Object.values(d).every(v=>typeof v==='string'||typeof v==='number'))
  if(k==='coach')check(groups.includes(d.group))
  if(k==='coach')check(str(d.keywords)&&catalog().some(c=>c.id===id&&c.kind===k&&c.data.group===d.group))
- if(k==='article')check(/^https:\/\//.test(d.url),'Use an HTTPS source.')
+ if(k==='article'){
+   check(new URL(d.url).protocol==='https:'&&d.url.startsWith('https://'),'Use an HTTPS source.')
+   check(!d.group||['All',...groups].includes(d.group))
+   check(!d.doi||/^10[.]\d{4,9}\/\S+$/.test(d.doi),'Use the DOI starting with 10.')
+ }
+ if(k==='food')check(['protein','fat','kcal','carbs'].every(f=>d[f]!==''&&Number.isFinite(+d[f])&&+d[f]>=0&&+d[f]<10000),'Check serving values.')
+ const announce=k==='article'&&b.published&&(!id||!one("SELECT published FROM catalog WHERE kind='article' AND id=?",id)?.published)
  if(id)check(run('UPDATE catalog SET data=?,published=? WHERE kind=? AND id=?',JSON.stringify(d),+!!b.published,k,id).changes)
  else{check(!['coach','trainer'].includes(k));run('INSERT INTO catalog(kind,data,published) VALUES(?,?,?)',k,JSON.stringify(d),+!!b.published)}
+ if(announce)notify(null,'New research · '+d.name)
  }
  }else check(false,'Unknown action')
  return {}
@@ -143,7 +166,7 @@ http.createServer(async(req,res)=>{
  let b
  try{b=JSON.parse(raw)}catch{check(false)}
  check(b&&typeof b.action==='string')
- if(['register','login','close','recover','changePassword'].includes(b.action)){
+ if(['register','login','close','recover','changePassword','manage'].includes(b.action)){
  const key=req.socket.remoteAddress, hits=(limits.get(key)||[]).filter(t=>t>Date.now()-60000)
  check(hits.length<15,'Try again in one minute',429);limits.set(key,[...hits,Date.now()])
  }
