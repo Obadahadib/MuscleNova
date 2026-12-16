@@ -21,6 +21,20 @@ node server.js
 6. Select **Create my plan**, pick training days, generate, review and save. Use **Log session** with sample values. Open **Progress** to see the saved session. At smaller widths use **Menu** to access the other screens.
 7. Press Ctrl+C in the terminal to stop. Restart from the same folder with `node server.js` to keep using its local database. A new copy in a fresh folder starts with a separate database.
 
+## Explore anatomy and exercises
+
+1. Open **Anatomy → Shoulders → Infraspinatus**. Select a region using a category button or the schematic map. Each entry has a local page that can be bookmarked and reopened while signed in. Save it with the star and find it under **Saved muscles** on the map.
+2. Select **Open filtered library**. Primary targets appear first, followed by exercises in which the selected muscle assists and then related anatomy. A related entry can be part of a larger muscle group or a nearby structure. This label does not mean the movement isolates it.
+3. In **Exercises**, combine search, primary category, specific muscle and collection. **More filters** includes resistance, equipment, difficulty, exercise type, movement pattern and training goal. Press **Apply filters**. Choose **Reset** to clear the filters.
+4. Open **View details** on two or more exercises and choose **Add to comparison** each time. Use **Compare** above the cards. Scroll sideways inside the comparison on small screens. Comparisons last for this page session. Favorites and recent views persist for each local account.
+5. The local demo coaches and research links are available from the details. Illustrated textbook chapters and two external machine demonstrations open only on request and need internet access.
+
+## Upgrading an existing sample database
+
+Stop the old server with Ctrl+C and make a backup before using the new version. To try the upgrade safely, extract the new project into a separate folder. Before starting it, **copy** the stopped project's `nova.sqlite` into the new folder only if there is no database there. Keep the original and its backup separate. If you have configured a different database path, use a separate copy of that database instead.
+
+Version 3 adds exercise links and starter content. It retains existing record IDs and local edits, and does not recreate deleted original entries. Existing installations may have different counts. A legacy exercise with an unmatched or ambiguous muscle name keeps its text. Review those records in Admin and assign the correct muscle. The automated upgrade tests use artificial examples only.
+
 ## Account settings
 
 Open the round initial at the top right or choose **Settings** from the menu. Save each section before switching tabs.
@@ -56,6 +70,8 @@ node role.js formerstaff@example.org member
 
 Admin opens content management. Choose a collection, click Open collection, then Edit or Create. Disabled coaches do not answer. Prompt edits are stored for future use. Demo answers use keywords and catalog entries. Members can contact staff through Trainer. All staff share every client thread and staff note. Staff may respond after a member initiates contact. Use separate browser profiles to test both roles. Reload to see new messages. Notes are hidden from members. Appointments are requests in local time without conflict detection. Plan assignments are messages.
 
+For anatomy edits, choose the **muscle** collection in Admin. Add a location, function, movement, origin and insertion. For the **exercise** collection, choose one primary muscle, then any supporting muscles and related anatomy. The primary muscle determines the exercise category. Select each muscle only once. You can also link published research articles. Save a draft first and review it before publishing. The editor blocks deletion or a category move while a muscle is linked. A muscle used by a published exercise must remain published.
+
 The original direct operator reset also remains available. In Bash run
 
 ```sh
@@ -66,11 +82,11 @@ unset new_password
 
 ## Configuration and migrations
 
-PORT defaults to 3000 and DB to nova.sqlite relative to the project root. Set these in your shell or copy .env.example to .env and run node --env-file=.env server.js. Use the same flag with role.js, recovery.js and reset.js. Restrict database file permissions to the operator. SQLite is local and unencrypted. Stop the process before copying the database for backups. The first launch runs db/001.sql and db/seed.js inside a transaction, then sets SQLite user_version to 1. The next transaction applies db/002.sql and sets user_version to 2. This also upgrades existing version 1 databases on first use, adding a recovery code table and a session index. Back up a stopped version 1 database before opening it with this version. Later launches keep changes. For new migrations add a version check and transaction in db/store.js, increment user_version after success and test upgrades against a backup. Point DB to a new filename to make an independent empty instance with starter content.
+PORT defaults to 3000 and DB to nova.sqlite relative to the project root. Set these in your shell or copy .env.example to .env and run node --env-file=.env server.js. Use the same flag with role.js, recovery.js and reset.js. Restrict database file permissions to the operator. SQLite is local and unencrypted. Stop the process before copying the database for backups. The first launch runs db/001.sql and db/seed.js inside a transaction, then sets SQLite user_version to 1. The next transaction applies db/002.sql and sets user_version to 2. This also upgrades existing version 1 databases on first use, adding a recovery code table and a session index. The next transaction applies db/003.sql and db/upgrade-library.js, then sets user_version to 3. Later launches keep changes. For new migrations add a version check and transaction in db/store.js, increment user_version after success and test upgrades against a backup. Point DB to a new filename to make an independent empty instance with starter content.
 
 ## Architecture
 
-- web/ contains browser ES modules, responsive CSS, a procedural scene using canvas projection, and original vector artwork. ui.js contains shared controls, navigation, homepage and dashboard templates. account.js renders sign-in and settings forms. preferences.js shares planning choices and validation with the server. planner.js is a pure scheduling module. See mobile/README.md for the native boundary.
+- web/ contains browser ES modules, responsive CSS, a procedural scene using canvas projection, and original vector artwork. ui.js contains shared controls, navigation, homepage and dashboard templates. account.js renders sign-in and settings forms. preferences.js shares planning choices and validation with the server. library.js contains the catalog filters, member views and editor controls. planner.js is a pure scheduling module. See mobile/README.md for the native boundary.
 - server.js serves an allowlist of assets and same-origin POST /api requests using JSON with an action field. Authentication uses scrypt hashes with per-user salts and a random, hashed, HttpOnly SameSite session lasting one day. The server checks roles on each request.
 - state returns the signed-in user's catalog, own entries and permitted threads. register, login, logout, close and profile handle accounts. session and logoutOthers manage active sessions. changePassword and recover replace passwords through db/accounts.js. save and remove operate on user-owned entries. contact and decision handle staff workflows. content requires administrator rights. See tests/local.test.js for example payloads.
 - db/ stores users, sessions, catalog documents, owner-scoped records and coaching separately. Catalog and entry fields are JSON. This supports local iteration, with fewer database constraints than a normalized PostgreSQL design. For scaling, normalize movements, joins, sets, ingredients, messages and coach versions, migrate transactionally and verify record counts and access boundaries.

@@ -1,5 +1,25 @@
 # MuscleNova browser verification
 
+## Phase 2.1 · 16 December 2026
+
+A clean development checkout passed 17 Node test entries and 39 browser scenarios. The browser runner also counts 12 grouping entries, for 51 total. Zero failures or skipped tests in either run.
+
+| Chromium viewport | Existing scenarios | Library scenarios |
+| --- | --- | --- |
+| 1360 × 850 | 10 of 10 | 3 of 3 |
+| 768 × 1024 | 10 of 10 | 3 of 3 |
+| 390 × 844 | 10 of 10 | 3 of 3 |
+
+### Library checks
+
+1. Open a muscle from the map, reload its page, save and reopen the entry, and follow its linked exercises. Verify that the primary result comes first. Combine a supporting muscle with a different primary category, a search term, machine, equipment, pattern, difficulty, type and goal. Return from the exercise to the muscle and open its demo coach.
+2. Compare three movements, remove one, revisit the first exercise and verify that it moves to the top of Recent without creating a duplicate. The baseline separately verifies saved exercises across reloads.
+3. In a separate fictional admin account, create an anatomy entry with an article, assign it to an exercise with a supporting muscle and save a draft. Verify that the member cannot see that draft, then publish it and check the member's view.
+
+Database tests check the five categories, 49 anatomy entries and 38 exercises on a fresh install. They verify link integrity, invalid associations, role restrictions, renaming, draft visibility, deletion and an upgrade from a modified version 2 fixture. No personal database was used. Tests validate software behavior. The educational text and movement links still need expert review.
+
+The seven new images per width cover the map, a muscle page, linked results, exercise details, the library, a comparison and the exercise editor. The screenshots use fictional data. Tests block external requests and do not play external media. The run used Node 24.24.0, Playwright 1.62.1 and Chromium 158.0.8127.0 with the executable override on Linux. Smaller sizes emulate touch. No physical device, Safari or Firefox was tested.
+
 ## Phase 1.3 · 16 December 2026
 
 The clean checkout passed all 14 Node test entries, with zero skipped. The browser suite ran 30 scenarios and reported 38 passing entries including eight parent groups. The earlier baseline is preserved below.
