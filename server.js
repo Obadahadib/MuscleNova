@@ -4,7 +4,7 @@ import {one,all,run,decode,token,digest,password,match} from './db/store.js'
 import {route} from './ai/provider.js'
 import {groups} from './db/seed.js'
 const port=Number(process.env.PORT||3000)
-const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg']
+const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg']
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n

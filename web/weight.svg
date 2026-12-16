@@ -1,0 +1,75 @@
+<svg viewBox="0 0 640 460" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="rubber" x2="0" y2="1">
+      <stop stop-color="#849dca"/><stop offset=".04" stop-color="#41557d"/>
+      <stop offset=".20" stop-color="#1b2b4a"/><stop offset=".45" stop-color="#0e1933"/>
+      <stop offset=".74" stop-color="#050d1e"/><stop offset=".96" stop-color="#152a54"/>
+      <stop offset="1" stop-color="#577ded"/>
+    </linearGradient>
+    <linearGradient id="chrome" x2="0" y2="1">
+      <stop stop-color="#304d85"/><stop offset=".12" stop-color="#a4b8db"/>
+      <stop offset=".22" stop-color="#f8ffff"/><stop offset=".37" stop-color="#b1c6ec"/>
+      <stop offset=".47" stop-color="#7285a9"/><stop offset=".52" stop-color="#1c2a43"/>
+      <stop offset=".7" stop-color="#415578"/><stop offset=".95" stop-color="#a0bdff"/>
+      <stop offset="1" stop-color="#415578"/>
+    </linearGradient>
+    <linearGradient id="lime" x2="0" y2="1">
+      <stop stop-color="#e4ffb2"/><stop offset=".32" stop-color="#bcff50"/>
+      <stop offset=".82" stop-color="#70bc46"/><stop offset="1" stop-color="#c1fc6f"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2=".87" y2=".84">
+      <stop stop-color="#4c6488"/><stop offset=".55" stop-color="#1c2c4a"/><stop offset="1" stop-color="#0d1930"/>
+    </linearGradient>
+    <pattern id="grip" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0L6 6M0 6L6 0" stroke="#001335" stroke-width=".8" opacity=".65"/>
+    </pattern>
+    <pattern id="mesh" width="25" height="25" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#effaff"/>
+    </pattern>
+    <radialGradient id="fade"><stop stop-color="white"/><stop offset="1"/></radialGradient>
+    <mask id="vignette"><ellipse cx="355" cy="215" rx="340" ry="265" fill="url(#fade)"/></mask>
+    <g id="disc">
+      <path d="M-39-114a57 114 0 0 0 0 228H0V-114Z" fill="url(#rubber)"/>
+      <ellipse rx="57" ry="114" fill="url(#face)" stroke="url(#rubber)" stroke-width="2"/>
+      <ellipse rx="52" ry="105" fill="none" stroke="#081630" stroke-width="2"/>
+      <ellipse rx="49" ry="99" fill="none" stroke="#6582b5" opacity=".4"/>
+    </g>
+    <g id="stripe">
+      <path d="M-7-114a57 114 0 0 0 0 228H0a57 114 0 0 1 0-228Z" fill="url(#lime)"/>
+    </g>
+    <g id="spark" stroke="white" stroke-width="2"><path d="M0-6V6M-6 0H6"/></g>
+  </defs>
+  <rect width="640" height="460" fill="url(#mesh)" mask="url(#vignette)" opacity=".55"/>
+  <g transform="translate(324 227) rotate(-23)">
+    <ellipse rx="329" ry="112" stroke="#fff" opacity=".4" fill="none"/>
+    <ellipse rx="307" ry="98" stroke="#fff" stroke-dasharray="2 8" opacity=".54" fill="none"/>
+    <circle cx="-302" cy="-44" r="6" fill="#c1ff69"/>
+    <circle cx="295" cy="50" r="5" fill="#c1ff69"/>
+  </g>
+  <g transform="translate(328 230) rotate(-26)">
+    <use href="#disc" x="-161"/>
+    <use href="#stripe" x="-180"/>
+    <use href="#disc" x="-118"/>
+    <use href="#disc" x="-75"/>
+    <ellipse cx="-75" rx="23" ry="46" fill="#0b1830" stroke="#6980ab"/>
+    <path d="M-75-33a16 33 0 0 0 0 66H-54V-33Z" fill="url(#chrome)"/>
+    <ellipse cx="-54" rx="16" ry="33" fill="#0d1a31"/>
+    <path d="M-54-21a10 21 0 0 0 0 42H126V-21Z" fill="url(#chrome)"/>
+    <rect x="-32" y="-21" width="112" height="42" fill="url(#grip)"/>
+    <path d="M-34-21a10 21 0 0 0 0 42M-29-21a10 21 0 0 0 0 42" stroke="#384c72" fill="none"/>
+    <use href="#disc" x="118"/>
+    <use href="#disc" x="161"/>
+    <use href="#disc" x="204"/>
+    <use href="#stripe" x="182"/>
+    <g transform="translate(204) scale(.5 1)">
+      <circle r="88" fill="#101d36" stroke="#071327" stroke-width="4"/>
+      <circle r="81" fill="url(#face)" stroke="#8195b6" stroke-width="1.5"/>
+      <circle r="71" fill="none" stroke="#baff66" stroke-width="2"/>
+      <circle r="61" fill="none" stroke="#8ba8d5" stroke-dasharray="1 6" stroke-width="3"/>
+      <path d="M-40 20L-18-22 0 12 18-22 40 20" fill="none" stroke="white" stroke-width="10" stroke-linejoin="round"/>
+      <circle cx="32" cy="-30" r="7" fill="#c1ff69"/>
+    </g>
+  </g>
+  <use href="#spark" x="156" y="106"/><use href="#spark" x="520" y="330"/>
+  <use href="#spark" x="399" y="380" opacity=".7"/>
+</svg>

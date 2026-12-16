@@ -1,3 +1,4 @@
+import * as ui from '../web/ui.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
@@ -36,7 +37,7 @@ test('local HTTP integration',async t=>{
  const a=client(),b=client(),staff=client(),password='sample-pass-1122'
  const user={name:'Alex',email:'a@test.dev',password}
  await t.test('assets, authentication, session revocation and origin check',async()=>{
- for(const f of ['/','/app.js','/atlas.js','/planner.js','/styles.css','/summit.svg'])assert.equal((await fetch(origin+f)).status,200)
+ for(const f of ['/','/app.js','/atlas.js','/planner.js','/styles.css','/summit.svg','/weight.svg','/ui.js'])assert.equal((await fetch(origin+f)).status,200)
  await a('save',{},401);await a('register',user,403,'https://invalid.example')
  await a('register',{...user,role:'admin'});assert.equal((await a('state')).user.role,'member')
  await a('logout');assert.deepEqual(await a('state'),{});await a('login',user)
@@ -84,9 +85,9 @@ test('local HTTP integration',async t=>{
  })
  await t.test('all screen templates render with persisted data',async()=>{
  const src=readFileSync('web/app.js','utf8').replace(/^import .*$/gm,'').split('document.addEventListener')[0]
- const render=new Function('document','days','data',src+'\n S=data;return [landing,home,workouts,library,anatomy,coaches,nutrition,progress,trainer,notifications,settings,'+( '()=>S.users?admin():"member"')+'].map(f=>f())')
+ const render=new Function('document','days','data','ui',src+'\n S=data;return [landing,home,workouts,library,anatomy,coaches,nutrition,progress,trainer,notifications,settings,'+( '()=>S.users?admin():"member"')+'].map(f=>f())')
  for(const client of [a,staff]){
- const html=render({querySelector:()=>({})},['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],await client('state'))
+ const html=render({querySelector:()=>({})},['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],await client('state'),ui)
  assert(html.every(x=>x.length>0))
  }
  })

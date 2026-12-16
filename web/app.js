@@ -1,15 +1,15 @@
+import * as ui from './ui.js'
+const {esc,btn,landing,empty}=ui
 import {days,generate} from './planner.js'
 import {atlas} from './atlas.js'
 const $=s=>document.querySelector(s), root=$('#app'),modal=$('dialog')
 const groups=['Arms','Shoulders','Chest','Back','Legs']
 let S={},page='Overview',group='Arms',compare=[],draft,mode,filter={},noticeTimer
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const today=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const weekday=()=>days[(new Date().getDay()+6)%7]
 const cat=k=>S.catalog.filter(x=>x.kind===k&&x.published).map(x=>({...x.data,id:x.id}))
 const log=k=>S.entries.filter(x=>x.kind===k).map(x=>({...x.data,id:x.id,created:x.created}))
 const item=id=>S.catalog.find(x=>x.id===+id)
-const btn=(label,action,value='',cls='')=>`<button type="button" class="${cls}" data-a="${action}" data-v="${esc(value)}">${esc(label)}</button>`
 const go=p=>btn(p,'go',p)
 const primary=(label,action,value)=>btn(label,action,value,'primary')
 const submit=t=>`<button class="primary">${esc(t)}</button>`
@@ -17,17 +17,14 @@ const field=(key,label,value='',type='text',extra='')=>`<label>${esc(label)}<inp
 const area=(key,label,v='')=>`<label>${esc(label)}<textarea name="${key}">${esc(v)}</textarea></label>`
 const select=(key,label,opts,v)=>`<label>${esc(label)}<select name="${key}">${opts.map(x=>`<option ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
 const card=s=>'<div class="card">'+s+'</div>',row=s=>'<div class="row">'+s+'</div>',grid=s=>'<div class="grid">'+s+'</div>',stack=s=>'<div class="stack">'+s+'</div>'
-const empty=(v,t='Nothing here yet.')=>v||'<p>'+t+'</p>'
 const tag=t=>'<span class="tag">'+esc(t)+'</span>'
 const heading=(title,body='')=>`<h2>${esc(title)}</h2><p>${esc(body)}</p>`
 const form=(a,html,t)=>`<form data-f="${a}">${html}${submit(t)}</form>`
-const logo='<div class="logo"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#174fee"/><path d="M5 25L13 10L18 21L24 10L31 25" stroke="white" fill="none" stroke-width="4"/><circle cx="27" cy="8" r="3" fill="#bcff67"/></svg>Muscle<span>Nova</span></div>'
 function dialog(title,content){
  modal.innerHTML='<div class="spread"><h2 id="dialog-title">'+esc(title)+'</h2>'+btn('Close','close','','plain')+'</div>'+content
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-const statusSlot = '<span class="status-slot"><span id="toast" role="status" aria-atomic="true"></span><small>Local edition</small></span>'
 
 function notice(msg) {
   clearTimeout(noticeTimer)
@@ -90,29 +87,52 @@ const save=(kind,data,id)=>change('save',{kind,data,id})
 function auth(register){
  dialog(register?'Join MuscleNova':'Welcome back',form(register?'register':'login',(register?field('name','First name','','text','required maxlength="60"'):'')+field('email','Email','','email','required')+field('password','Password · 12 characters minimum','','password','required minlength="12" maxlength="128"'),register?'Create account':'Sign in')+'<p>Local development account. Use sample information and a unique password.</p>')
 }
-function landing(){
- return `<main class="landing"><nav>${logo}${statusSlot}${row(btn('Sign in','login')+primary('Get started','register'))}</nav>
- <section class="hero"><small class="over">TRAINING • SCIENCE • PROGRESS</small><h1>Make every<br>session count.</h1><p>Build your week, learn how your muscles move, and track your training in one place.</p>${btn('Build my plan →','register','','green')}</section><br>`+grid([['01','Plan your week','Choose your equipment, schedule and priorities. Edit every session.'],['02','Learn the movements','Explore five muscle groups with exercise cues and local demo coaches.'],['03','See your progress','Review sessions, training volume and milestones over time.']].map(([n,t,p])=>card(tag(n)+'<br><br>'+heading(t,p))).join(''))+'</main>'
+function toggleMenu(open){
+ const panel=$('#navigation')
+ if (!panel) return
+ const trigger=$('[data-a="menu"]')
+ panel.classList.toggle('open',open)
+ trigger.setAttribute('aria-expanded',String(open))
+ $('.workspace').inert=open
+ if(open) {
+   panel.setAttribute('role','dialog')
+   panel.setAttribute('aria-modal','true')
+   panel.querySelector('[data-a="dismiss"]').focus()
+ } else {
+   panel.removeAttribute('role')
+   panel.removeAttribute('aria-modal')
+   trigger.focus()
+ }
 }
-const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M2 9v6M6 5v14M6 12h12M18 5v14M22 9v6','M3 4h7v16H3z M14 4h7v16h-7z','M12 3v2M3 8h18M12 8v6L7 22M12 14l5 8','M3 4h18v13H9l-6 4z M8 10h8','M3 9h18Q20 21 12 21T3 9M12 8Q12 2 17 2','M3 19V5L12 8L21 5V19L12 22zM12 8v14','M3 20h18M5 16l5-6 4 3 6-9','M5 21a7 7 0 0114 0M12 3a4 4 0 100 8 4 4 0 000-8','M4 17h16l-2-4V9a6 6 0 00-12 0v4zM10 21h4','M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M9 16v4','M3 21V3h18v18zM3 9h18M9 9v12']
+
+function navigate(destination){
+ modal.close()
+ filter={}
+ page=destination
+ render()
+ scrollTo(0,0)
+ $('main').focus({preventScroll:true})
+}
+
 function render(){
  if(!S.user){root.innerHTML=landing();return}
  const views={Overview:home,Workouts:workouts,Exercises:library,Anatomy:anatomy,Coaches:coaches,Nutrition:nutrition,Research:library,Progress:progress,Trainer:trainer,Notifications:notifications,Settings:settings}
  if(S.user.role==='admin')views.Admin=admin
  if(!views[page])page='Overview'
- root.innerHTML=`<aside>${logo}${Object.keys(views).map((p,i)=>(i===0?'<small>Workspace</small>':i===8?'<small>Account</small>':'')+`<button data-a="go" data-v="${p}" class="${page===p?'active':''}"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${p}</button>`).join('')}${btn('Sign out','logout')}</aside><div><header>${btn('☰ Menu','menu','','mobile')}<form data-f="search"><input type="search" name="q" placeholder="Search MuscleNova…" aria-label="Search MuscleNova" required></form>${row(statusSlot+btn(S.user.name[0].toUpperCase(),'go','Settings','avatar'))}</header><main class="stack">${page==='Overview'?'':'<h1>'+page+'</h1>'}${views[page]()}</main></div>`
+ // Keep the live status and its dismissal timer through in-app navigation.
+ const status = $('header .status-slot')
+ root.innerHTML=ui.workspace(S.user, Object.keys(views), page, views[page]())
+ if(status) $('header .status-slot').replaceWith(status)
  if(page==='Anatomy')atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()})
 }
 function home(){
- const sessions=log('session'), plan=log('plan')[0],done=[...new Set(sessions.map(x=>x.date))]
- const xp=done.length*40,week=days.map((day,i)=>{let d=new Date();d.setDate(d.getDate()+i-days.indexOf(weekday()));return `<div class="${done.includes(today(d))?'on ':''}${day===weekday()?'today':''}"><small>${day}</small><strong>${d.getDate()}</strong>${done.includes(today(d))?'✓':plan?.rows.some(x=>x.day===day)?'●':'–'}</div>`}).join('')
- const scheduled=plan?.rows.filter(x=>x.day===weekday())||[]
- return '<div class="spread"><div><small class="over">'+new Date().toLocaleDateString('en-GB',{weekday:'long',month:'long',day:'numeric'})+'</small><h1>Hi, '+esc(S.user.name)+'</h1></div><em>Level '+(1+Math.floor(xp/200))+' · '+xp+' XP</em></div>'+
- `<section class="hero"><small class="over">Your training • ${weekday()}</small><h2>${!plan?'Plan your first week':scheduled.length?'Today’s workout':'Recovery day'}</h2><p>${!plan?'Choose a schedule that fits your life.':scheduled.length?scheduled.length+' movements · '+esc(plan.name):'No session scheduled. Take time to recharge.'}</p>${!plan?btn('Create my plan →','setup','','green'):btn('View workouts →','go','Workouts','green')}</section>`+
- '<div class="two">'+card(heading('Your week','● Scheduled · ✓ Completed')+'<div class="days">'+week+'</div>')+card(heading('Training days')+'<strong class="stat">'+done.length+'</strong><progress value="'+xp%200+'" max="200"></progress><small>'+ (200-xp%200)+' XP to next level</small>')+'</div>'+
- grid([['Exercise library',cat('exercise').length+' movements','Exercises'],['Nutrition',log('food').filter(x=>x.date===today()).length+' foods logged today','Nutrition'],['Trainer inbox',S.threads.length+' updates','Trainer']].map(([t,p,v])=>card(heading(t,p)+go(v))).join(''))+heading('Explore your coaches','Local demo · predefined guidance')+row(groups.map(g=>btn(g,'coach',g)).join(''))+results(cat('article').slice(0,1))
+ return ui.dashboard({
+   user:S.user, groups, days, today, weekday:weekday(), sessions:log('session'),
+   plan:log('plan')[0], foods:log('food'), threads:S.threads,
+   exercises:cat('exercise'), articles:cat('article')
+ })
 }
-function results(items){return grid(empty(items.map(x=>card(tag(x.group||x.type||item(x.id).kind)+'<br><br>'+heading(x.name,x.equipment||x.author||x.location||'')+btn('View details →','detail',x.id,'plain'))).join(''),'No matches. Try another search.'))}
+function results(items){return grid(empty(items.map(x=>card(tag(x.group||x.type||item(x.id).kind)+heading(x.name,x.equipment||x.author||x.location||'')+btn('View details →','detail',x.id,'plain'))).join(''),'No matches. Try another search.'))}
 function library(){
  const ex=page==='Exercises', list=cat(ex?'exercise':'article')
  const keys=ex?['group','muscle','equipment','difficulty','type']:['type']
@@ -177,6 +197,10 @@ function nutrition(){
  '<div class="two">'+card(heading('Log a food')+form('food',field('name','Food','','search','list="foods" required')+'<datalist id="foods">'+foods.map(x=>'<option value="'+esc(x.name)+'"></option>').join('')+'</datalist>'+row(select('meal','Meal',['Breakfast','Lunch','Dinner','Snack'])+field('grams','Grams',100,'number','min="1" max="3000" required'))+field('date','Date',date,'date','required'),'Log food')+'<br>'+btn('Create custom food','custom')+'<p>Starter values per 100 g · <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer">USDA FoodData Central</a>. Check product labels.</p>'+row(foods.map(x=>btn(x.name,'chooseFood',x.name)).join('')))+
  card(heading('Meal calendar')+form('meal',field('date','Day',date,'date','required')+field('name','Meal idea','','text','required')+field('ingredients','Shopping list'),'Add meal')+log('meal').sort((a,b)=>a.date.localeCompare(b.date)).map(x=>'<div class="line">'+esc(x.date)+' · '+esc(x.name)+'<p>'+esc(x.ingredients)+'</p>'+remove(x.id)+'</div>').join(''))+'</div>'+heading('Recipes')+results(cat('recipe'))
 }
+function rowOfRecords(best){
+ const records=Object.entries(best).map(([k,v])=>tag(k+' · '+v+' kg'))
+ return records.length?row(records.join('')):''
+}
 function progress(){
  const sessions=log('session').sort((a,b)=>b.date.localeCompare(a.date))
  const volume=x=>x.rows.reduce((t,r)=>t+r.sets*r.reps*r.kg,0)
@@ -190,7 +214,7 @@ function progress(){
  }).join('')
  return card(heading('Milestones','40 XP per distinct training day. Rest days never subtract points.')+row(milestones))+
  card(heading('Session history','External volume = sets × reps × load in kg. Bodyweight movements count as zero external load.')+empty(sessions.map(x=>'<div class="line"><div class="spread"><b>'+esc(x.date)+' · '+esc(x.name)+'</b>'+volume(x).toFixed(1)+' kg'+remove(x.id)+'</div><div class="bar" style="width:'+100*volume(x)/max+'%"></div>'+x.rows.map(r=>'<div>'+esc(r.name)+' · '+esc(r.sets)+' × '+esc(r.reps)+' at '+esc(r.kg)+' kg</div>').join('')+'</div>').join(''),'Log a workout to see your history.'))+
- card(heading('Heaviest recorded loads')+row(Object.entries(best).map(([k,v])=>tag(k+' · '+v+' kg')).join('')))+
+ card(heading('Heaviest recorded loads')+empty(rowOfRecords(best),'Log your first session to see recorded loads here.'))+
  card(heading('Private check-ins')+form('measurement',row(field('date','Date',today(),'date','required')+field('name','Measurement or training note','','text','required')),'Save check-in')+log('measurement').map(x=>'<div class="line spread">'+esc(x.date)+' · '+esc(x.name)+remove(x.id)+'</div>').join(''))
 }
 function trainer(){
@@ -225,13 +249,14 @@ document.addEventListener('click',async e=>{
  try{
  switch(a){
  case 'retry':root.innerHTML='<main class="boot" role="status">Loading MuscleNova…</main>';await refresh();break
- case 'menu':$('aside').classList.toggle('open');break
- case 'go':modal.close();filter={};page=v;render();scrollTo(0,0);break
+ case 'menu':toggleMenu(true);break
+ case 'dismiss':toggleMenu(false);break
+ case 'go':navigate(v);break
  case 'login':case 'register':auth(a==='register');break
- case 'logout':page='Overview';compare=[];filter={};await change(a,{},'Signed out');break
+ case 'logout':if($('#navigation.open'))toggleMenu(false);page='Overview';compare=[];filter={};await change(a,{},'Signed out');break
  case 'close':modal.close();break
  case 'reset':filter={};render();break
- case 'coach':modal.close();group=v;page='Coaches';render();scrollTo(0,0);break
+ case 'coach':group=v;navigate('Coaches');break
  case 'group':group=v;render();break
  case 'detail':
  if(!log('recent').some(x=>x.ref===id)){await request('save',{kind:'recent',data:{ref:id}});S=await request('state')}
@@ -271,6 +296,19 @@ document.addEventListener('click',async e=>{
  link.download='MuscleNova.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);break}
  }
  }catch(err){showError(err.message)}
+})
+document.addEventListener('keydown',e=>{
+ const panel=$('#navigation.open')
+ if(!panel||modal.open)return
+ if(e.key==='Escape')toggleMenu(false)
+ if(e.key!=='Tab')return
+ const controls=panel.querySelectorAll('button')
+ const first=controls[0],last=controls[controls.length-1]
+ if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus() }
+ else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus() }
+})
+matchMedia('(max-width:980px)').addEventListener('change',()=>{
+ if($('#navigation.open'))toggleMenu(false)
 })
 document.addEventListener('submit',async e=>{
  e.preventDefault()
