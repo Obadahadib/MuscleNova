@@ -1,8 +1,37 @@
-# MuscleNova browser baseline • Phase 1.1
+# MuscleNova browser verification
+
+## Phase 1.2 · 16 December 2026
+
+The development build passed all 11 Node test entries. Chromium ran seven scenarios at each of three sizes with no failures. The browser runner counts 25 entries including four grouping tests. The earlier baseline is preserved below for comparison.
+
+| Viewport | Scenarios passed | Navigation |
+| --- | --- | --- |
+| 1360 × 850 | 7 of 7 | Desktop sidebar |
+| 768 × 1024 | 7 of 7 | Touch and keyboard menu |
+| 390 × 844 | 7 of 7 | Touch and keyboard menu |
+
+### Results of the three fixes
+
+- **Saved notice** — After logging a session, the test opens Progress, confirms that Saved is still present and checks which element receives a click at the center of Save check-in. It submits a fictional note and verifies that the note survives reload.
+- **Welcome notice** — After sign-in, the test compares the bottom edge of the notice with the top of the seven dates. The header leaves the calendar visible. Notices travel with the header when the page scrolls.
+- **Milestones** — After the first session, the test checks “1 day” and “5 days” in Progress.
+
+### Additional checks
+
+The five original workflows remain in the suite. The plan editor now tests selecting no days, reading the validation message and correcting the selection. Two more scenarios run at each width.
+
+1. Simulate a single failed startup response, choose Try again and verify the sign-in action returns.
+2. Check the first-week view, settings and notification buttons, three dashboard shortcuts and focus after navigation. On the two smaller screens, check that the menu keeps keyboard focus, closes with Escape, a tap outside or Close menu, and returns focus to its opener after Escape.
+
+Each size has seven local screenshots showing the homepage, an intentionally failed startup, a fresh dashboard, the dashboard with and without Welcome, and Progress with and without Saved. Two extra screenshots show the open menu at the narrower widths. Screenshots capture fictional data and are excluded from Git. The tests use a separate local database for each viewport. See [README](README.md) to reproduce them.
+
+The homepage and dashboard use shared templates and original vector artwork. This work covers their layout and existing actions. Customizable dashboard sections, streaks and appointment summaries remain open. Coaches still use predefined local responses. Browser and device limits below still apply.
+
+## Phase 1.1 · Historical baseline
 
 16 December 2026 · development · application source unchanged from f5ad970
 
-## Outcome
+### Original outcome
 
 The original 11 Node test entries passed. The browser runner reported 19 passing entries, including the parent and three viewport groups. That represents five workflow scenarios at each of three sizes. No page exceptions, console errors, unexpected HTTP failures or horizontal overflow were observed by those checks. Manual inspection also found UI defects below.
 
@@ -28,7 +57,7 @@ Before the scenarios, the runner opens the homepage, enters and dismisses the lo
 4. Log the sample food and check its displayed total, filter research, select an anatomy region and open the remaining member screens.
 5. Register a separate member, check for empty plan, progress, food and conversation views, then promote that fictional account with the operator command. Verify admin access, create a draft and confirm that the original member still lacks admin navigation and cannot see the draft in Research. Existing HTTP tests separately cover selected rejected actions.
 
-## Observed problems for the next change
+## Original findings addressed in Phase 1.2
 
 | Priority | How to reproduce | Observed result and proposed acceptance check |
 | --- | --- | --- |
@@ -36,10 +65,10 @@ Before the scenarios, the runner opens the homepage, enters and dismisses the lo
 | Medium | At 390 × 844, sign in with a saved workout and open Progress immediately after a save. | Welcome obscures the middle dates in Your week. Saved can obscure the Heaviest recorded loads heading. Keep notifications away from essential content without losing accessible status announcements. |
 | Low | Open Progress after the first session at any tested size. | The first milestone reads “1 days”. Expect “1 day” and plural wording for other milestones. |
 
-These observations are documented separately from the green checks. The current width checks do not detect vertical overlays or wording mistakes. UI fixes remain pending.
+These observations are documented separately from the green checks. The original width checks did not detect vertical overlays or wording mistakes. See the Phase 1.2 regression checks above.
 
 ## Evidence and limits
 
-Each width produces landing.png, dashboard-welcome.png, dashboard.png, progress-saved.png and progress.png under test-results. Transient captures depend on timing. The clean dashboard and progress views are captured after reload. Screenshots are local review material, excluded from Git.
+In Phase 1.1 each width produced landing.png, dashboard-welcome.png, dashboard.png, progress-saved.png and progress.png under test-results. Transient captures depend on timing. The clean dashboard and progress views are captured after reload. Screenshots are local review material, excluded from Git.
 
 These are desktop Chromium viewport simulations. Touch is enabled for the smaller views. No physical device, Safari, Firefox, comprehensive accessibility audit, production security assessment or visual pixel comparison was performed. Navigation to the trainer, notifications and settings screens is covered, not every action on them. Coach response quality, workout suitability and scientific accuracy are outside this baseline.

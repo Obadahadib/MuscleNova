@@ -4,13 +4,22 @@ A web application for one trusted local computer. It runs with Node.js 24.24 (te
 
 ## Start
 
-Extract the complete archive. Open a terminal in the MuscleNova directory containing package.json. Run
+1. Install [Node.js 24](https://nodejs.org/en/download) for your operating system using the installer defaults. You only need Node to run the app.
+2. Download the [development ZIP](https://github.com/Obadahadib/MuscleNova/archive/refs/heads/development.zip). Extract it into a new folder. Keep any existing project folder and database separate.
+3. Open the extracted folder containing `server.js` and `package.json`.
+   - **Windows** — Click the address bar in File Explorer, type `cmd` and press Enter.
+   - **Mac** — Press Command + Space, type Terminal and press Return. Type `cd` followed by a space, drag the folder from Finder into Terminal and press Return.
+   - **Linux** — Right-click the folder and choose Open in Terminal if available.
+4. Type each command below and press Enter after each. The first should show a version starting with `v24.`. The second starts the local server.
 
 ```sh
+node --version
 node server.js
 ```
 
-Open [the local app](http://127.0.0.1:3000), use Get started, enter a test email and a unique password of at least 12 characters. Choose Create my plan, pick the days, generate, review and save. Use Log session to record actual weights and repetitions. Press Ctrl+C in the terminal to stop. Keep the same database to retain your data.
+5. Leave that window open and visit [http://127.0.0.1:3000](http://127.0.0.1:3000) in your browser. Select **Build my plan**. Use fictional information and a unique test password of at least 12 characters.
+6. Select **Create my plan**, pick training days, generate, review and save. Use **Log session** with sample values. Open **Progress** to see the saved session. At smaller widths use **Menu** to access the other screens.
+7. Press Ctrl+C in the terminal to stop. Restart from the same folder with `node server.js` to keep using its local database. A new copy in a fresh folder starts with a separate database.
 
 ## Administrator and trainer
 
@@ -40,7 +49,7 @@ PORT defaults to 3000 and DB to nova.sqlite relative to the project root. Set th
 
 ## Architecture
 
-- web/ contains browser ES modules, responsive CSS, a procedural scene using canvas projection, and original vector artwork. planner.js is a pure scheduling module. See mobile/README.md for the native boundary.
+- web/ contains browser ES modules, responsive CSS, a procedural scene using canvas projection, and original vector artwork. ui.js contains shared controls, navigation, homepage and dashboard templates. planner.js is a pure scheduling module. See mobile/README.md for the native boundary.
 - server.js serves an allowlist of assets and same-origin POST /api requests using JSON with an action field. Authentication uses scrypt hashes with per-user salts and a random, hashed, HttpOnly SameSite session lasting one day. The server checks roles on each request.
 - state returns the signed-in user's catalog, own entries and permitted threads. register, login, logout, close and profile handle accounts. save and remove operate on user-owned entries. contact and decision handle staff workflows. content requires administrator rights. See tests/local.test.js for example payloads.
 - db/ stores users, sessions, catalog documents, owner-scoped records and coaching separately. Catalog and entry fields are JSON. This supports local iteration, with fewer database constraints than a normalized PostgreSQL design. For scaling, normalize movements, joins, sets, ingredients, messages and coach versions, migrate transactionally and verify record counts and access boundaries.
@@ -62,7 +71,7 @@ npm run test:all
 
 For later runs, `npm run test:all` runs the Node checks followed by the browser suite. Both sections should report zero failures. Use `npm test` for the Node checks alone or `npm run test:browser` for browser checks alone. The original Node checks use port 3189. Run one copy of the Node checks at a time.
 
-Browser tests choose a temporary loopback port and SQLite file per viewport. They use fictional accounts, reject external page requests and stop their servers automatically. Full-page screenshots go into test-results by width, ignored by Git. Each successful run replaces the previous screenshots with the same names. See [the Phase 1.1 findings](BROWSER-BASELINE.md) for what the checks cover and what still needs work.
+Browser tests choose a temporary loopback port and SQLite file per viewport. They use fictional accounts, reject external page requests and stop their servers automatically. Screenshots go into test-results by width, ignored by Git. Each successful run replaces the previous screenshots with the same names. See [the browser verification report](BROWSER-BASELINE.md) for what the checks cover and what still needs work.
 
 If Chromium downloads are unavailable and an existing compatible Chromium is available, set CHROMIUM to the full executable path before running the browser tests. In Windows Command Prompt use `set "CHROMIUM=C:\path\to\chrome.exe"`. In macOS or Linux use `export CHROMIUM="/path/to/chromium"`. Replace the example with the actual executable path. The default installation is preferred when available.
 

@@ -90,11 +90,11 @@ async function openPage(t, browser, origin, viewport) {
   return page
 }
 
-async function screenshot(page, name) {
+async function screenshot(page, name, fullPage = true) {
   const output = join(root, 'test-results', String(page.viewportSize().width))
   await mkdir(output, { recursive: true })
   await page.screenshot({
-    path: join(output, name + '.png'), animations: 'disabled', fullPage: true,
+    path: join(output, name + '.png'), animations: 'disabled', fullPage,
     mask: [page.locator('input[type=email],input[type=password]')]
   })
 }

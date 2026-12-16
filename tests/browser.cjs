@@ -74,8 +74,53 @@ async function retryStartup(page) {
   await page.route('**/api', route => route.fulfill({ json: { error: 'Test failure' } }), { times: 1 })
   await page.reload()
   await heading(page, 'Unable to load MuscleNova')
+  await screenshot(page, 'startup-error')
   await button(page, 'Try again').click()
   await shown(button(page, 'Sign in'))
+}
+
+async function navigation(page) {
+  const panel = page.locator('#navigation')
+  const trigger = button(page, '☰ Menu')
+  const focused = locator => locator.evaluate(el => el === document.activeElement)
+  await heading(page, 'Plan your first week')
+  await screenshot(page, 'first-week')
+  if (page.viewportSize().width <= 980) {
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const close = button(panel, 'Close menu')
+    await shown(close)
+    assert.ok(await focused(close))
+    assert.ok(await page.locator('.workspace').evaluate(el => el.inert))
+    await screenshot(page, 'menu', false)
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await focused(button(panel, 'Sign out')))
+    await page.keyboard.press('Tab')
+    assert.ok(await focused(close))
+    await page.keyboard.press('Escape')
+    await hidden(panel)
+    assert.ok(await focused(trigger))
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+    await trigger.tap()
+    await page.locator('.scrim').tap({ position: { x: page.viewportSize().width - 10, y: 120 } })
+    await hidden(panel)
+    await trigger.tap()
+    await close.tap()
+    await hidden(panel)
+  } else {
+    await shown(panel)
+    await hidden(trigger)
+  }
+  for (const [label, destination] of [
+    ['Account settings','Settings'], ['Open notifications','Notifications'],
+    [/Exercise library/, 'Exercises'], [/Trainer inbox/, 'Trainer'], [/Nutrition.*logged today/, 'Nutrition']
+  ]) {
+    await page.getByRole('button', { name: label }).click()
+    await heading(page, destination)
+    assert.ok(await focused(page.locator('main')))
+    await go(page, 'Overview')
+    assert.equal(await panel.locator('[aria-current=page]').getAttribute('data-v'), 'Overview')
+  }
 }
 
 async function workout(page, account) {
@@ -84,6 +129,11 @@ async function workout(page, account) {
   await button(page, 'Create my plan →').click()
   await heading(page, 'Build your week')
   await layout(page, 'Onboarding')
+  const selected = ['Mon', 'Wed', 'Fri'].map(day => field(modal, day))
+  for (const day of selected) await day.uncheck()
+  await button(modal, 'Generate and review').click()
+  await shown(text(modal.getByRole('alert'), 'Choose at least one training day.'))
+  for (const day of selected) await day.check()
   await button(modal, 'Generate and review').click()
   await heading(page, 'Review plan')
   await layout(page, 'Plan editor')
@@ -114,13 +164,20 @@ async function workout(page, account) {
   await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
   await shown(text(page, '✓ 1 day'))
   await shown(text(page, '5 days'))
+  const note = 'Demo entry'
+  await field(page.locator('form[data-f=measurement]'), 'name').fill(note)
+  await shown(text(page.locator('#toast'), 'Saved'))
   await feedbackClear(page, button(page, 'Save check-in'))
+  await button(page, 'Save check-in').click()
+  const checkIn = page.locator('.line').filter({ hasText: note })
+  await shown(checkIn)
   await page.evaluate(() => window.scrollTo(0,0))
   await screenshot(page, 'progress-saved')
   // Revisit after a reload for a stable view without transient save notices.
   await page.reload()
   await go(page, 'Progress')
   await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
+  await shown(checkIn)
   await screenshot(page, 'progress')
   await logout(page)
   await authenticate(page, account, false)
@@ -264,6 +321,7 @@ test('MuscleNova browser baseline', async t => {
       assert.ok(await button(page, 'Sign in').evaluate(el => el === document.activeElement))
       await authenticate(page, member)
       assert.equal(await page.locator('aside [data-v=Admin]').count(), 0)
+      await view.test('Navigation, focus and dashboard shortcuts', () => navigation(page))
       await view.test('Create, edit, reload, log, sign out and verify after login', () => workout(page, member))
       await view.test('Exercise filters, persistent favorites and comparison', () => library(page))
       await view.test('Five coach tabs, handoff and history separation', () => coaching(page))
