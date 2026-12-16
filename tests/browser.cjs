@@ -93,7 +93,7 @@ async function navigation(page) {
     assert.ok(await page.locator('.workspace').evaluate(el => el.inert))
     const overlay = await page.locator('.scrim').boundingBox()
     assert.deepEqual(overlay, { x: 0, y: 0, ...page.viewportSize() })
-    await screenshot(page, 'menu', false)
+    await screenshot(page, 'menu', overlay)
     await page.keyboard.press('Shift+Tab')
     assert.ok(await focused(button(panel, 'Sign out')))
     await page.keyboard.press('Tab')
@@ -112,7 +112,6 @@ async function navigation(page) {
     await shown(panel)
     await hidden(trigger)
   }
-  // Capture the fixed menu before a full-page capture resizes Chromium’s drawing surface.
   await screenshot(page, 'first-week')
   for (const [label, destination] of [
     ['Account settings','Settings'], ['Open notifications','Notifications'],
