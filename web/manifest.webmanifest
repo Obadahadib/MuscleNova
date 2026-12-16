@@ -1,0 +1,14 @@
+{
+  "name": "MuscleNova",
+  "short_name": "MuscleNova",
+  "description": "Local workout planning, movement library and training journal",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fc",
+  "theme_color": "#174fee",
+  "icons": [
+    {"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
+  ]
+}

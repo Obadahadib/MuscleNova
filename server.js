@@ -9,7 +9,7 @@ import {changePassword,recoverPassword,sessionInfo,validPassword} from './db/acc
 import {updateProfile} from './web/preferences.js'
 import {groups} from './db/seed.js'
 const port=Number(process.env.PORT||3000)
-const files=['insights.js','research.js','meals.js','studio.js','index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js','account.js','library.js']
+const files=['manifest.webmanifest','icon.svg','coaches.js','insights.js','research.js','meals.js','studio.js','index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js','account.js','library.js']
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
@@ -156,7 +156,7 @@ http.createServer(async(req,res)=>{
  if(req.method==='GET'){
  const file=req.url==='/'?'index.html':req.url.slice(1)
  check(files.includes(file),'Missing file',404)
- res.setHeader('Content-Type',({'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml'})[file.split('.').pop()]+'; charset=utf-8')
+ res.setHeader('Content-Type',({'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','webmanifest':'application/manifest+json'})[file.split('.').pop()]+'; charset=utf-8')
  return res.end(readFileSync('web/'+file))
  }
  check(req.method==='POST'&&req.url==='/api'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json','Invalid origin or content type',403)

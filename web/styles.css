@@ -359,3 +359,6 @@ dialog:has(.comparison) {width:min(920px,95vw)}
 .paper {display:flex;flex-direction:column;align-items:flex-start}
 .paper div {margin-top:auto;padding-top:12px}
 form summary {cursor:pointer;font-weight:650;color:var(--blue)}
+canvas {height:clamp(360px,53vh,560px);cursor:grab}
+canvas:active {cursor:grabbing}
+canvas+output {display:block;text-align:center;padding:11px 0;font-weight:650;color:var(--blue)}

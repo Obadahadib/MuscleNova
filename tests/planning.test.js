@@ -35,3 +35,10 @@ test('Custom plan honors priority, preferred exercise, setting and explicit excl
  assert.equal(rows.find(r=>r.day==='Wed').name,'Band curl')
  assert.ok(rows.every(r=>r.name!=='Hammer curl'))
 })
+import {landmark} from '../web/atlas.js'
+import {anatomy} from '../db/anatomy.js'
+test('Every starter anatomy entry has a schematic landmark',()=>{
+  assert.equal(anatomy.length,49)
+  for(const muscle of anatomy)assert.ok(landmark(muscle.name)?.every(Number.isFinite),muscle.name)
+  assert.equal(landmark('Custom record'),null)
+})

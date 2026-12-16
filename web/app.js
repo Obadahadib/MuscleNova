@@ -1,3 +1,4 @@
+import * as coachUI from './coaches.js'
 import * as insights from './insights.js'
 import * as research from './research.js'
 import * as meals from './meals.js'
@@ -11,7 +12,8 @@ import {atlas} from './atlas.js'
 const $=s=>document.querySelector(s), root=$('#app'),modal=$('dialog')
 const groups=['Arms','Shoulders','Chest','Back','Legs']
 let S={},page='Overview',group='Arms',compare=[],draft,mode,filter={},noticeTimer
-let muscleId=0
+let muscleId=0,redrawMap
+
 let settingsTab='Profile', sessionVersion=0
 const today=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const weekday=()=>days[(new Date().getDay()+6)%7]
@@ -198,6 +200,7 @@ function navigate(destination,nextFilter={}){
 }
 
 function render(){
+ redrawMap=null
  if(!S.user){root.innerHTML=landing();return}
  const views={Overview:home,Workouts:workouts,Exercises:library,Anatomy:anatomy,Coaches:coaches,Nutrition:nutrition,Research:library,Progress:progress,Trainer:trainer,Notifications:notifications,Settings:settings}
  if(S.user.role==='admin')views.Admin=admin
@@ -207,7 +210,10 @@ function render(){
  const status = $('header .status-slot')
  root.innerHTML=ui.workspace(S.user, Object.keys(views), page, views[page]())
  if(status) $('header .status-slot').replaceWith(status)
- if(page==='Anatomy'&&$('canvas'))atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()})
+ if(page==='Anatomy'&&$('canvas')){
+   const muscles=cat('muscle')
+   redrawMap=atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()},muscles,showMuscle,muscles.find(m=>m.id===muscleId))
+ }
 }
 function home(){
  return ui.dashboard({
@@ -249,13 +255,17 @@ function parts(){
 }
 function anatomy(){
  const muscle=cat('muscle').find(m=>m.id===muscleId)
- if(muscle)return libraryUI.musclePage(muscle,cat('exercise'),cat('article'),log('favorite').some(x=>x.ref===muscleId))
- return '<div class="two">'+card(heading('Movement map','Schematic 3D placeholder · drag to rotate or pan vertically. Select a region.')+'<canvas></canvas><br>'+row(['Front','Back','−','+','Reset'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')))+ '<div class="card" id="parts">'+parts()+'</div></div>'}
+ const map=card(heading('Movement map','Schematic 3D model · approximate surface landmarks. Drag to rotate and move vertically. Shift-drag to pan.')+
+   '<canvas aria-label="Rotating schematic. Use the category and muscle buttons for a text alternative."></canvas><output></output>'+
+   row(['Front','Back','−','+','Reset'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')))
+ if(muscle)return libraryUI.musclePage(muscle,cat('exercise'),cat('article'),log('favorite').some(x=>x.ref===muscleId))+map
+ return '<div class="two">'+map+'<div class="card" id="parts">'+parts()+'</div></div>'
+}
 function coaches(){
  const coach=cat('coach').find(x=>x.group===group)
- return row(groups.map(g=>btn(g,'coach',g,g===group?'active':'')).join(''))+card(heading(group+' Coach','Local demo · keyword matching and predefined answers. No live AI.')+
+ return row(groups.map(g=>btn(g,'coach',g,g===group?'active':'')).join(''))+card((coach?coachUI.coachPanel(coach,profile()):heading(group+' Coach'))+
  (coach?stack(form('chat',field('question','Ask about technique, anatomy, options or recovery','','text','required maxlength="700"'),'Ask coach')+
- row(go('Exercises')+go('Research')+go('Workouts'))+log('chat').filter(x=>x.group===group).map(x=>'<div class="line"><b>'+esc(x.question)+'</b><div class="bubble">'+esc(x.reply)+'</div>'+row((x.route?btn('Switch to '+x.route,'coach',x.route):'')+remove(x.id))+'</div>').join('')):'Coach disabled.'))
+ row(go('Exercises')+go('Research')+go('Workouts'))+log('chat').filter(x=>x.group===group).map(x=>'<div class="line"><b>'+esc(x.question)+'</b><div class="bubble">'+esc(x.reply)+'</div>'+row((Array.isArray(x.refs)?x.refs.filter(r=>item(r)?.published).map(r=>btn(item(r).data.name,'detail',r)).join(''):'')+(x.route?btn('Switch to '+x.route,'coach',x.route):'')+remove(x.id))+'</div>').join('')):'Coach disabled.'))
 }
 const remove=id=>btn('Delete','remove',id,'plain bad')
 const profile=()=>S.user.profile
@@ -326,7 +336,7 @@ function notifications(){
 function settings(){
  return account.settings(S,settingsTab)
 }
-const schemas={article:'name author type group topics detail limitations application references doi url',exercise:null,food:'name kcal protein carbs fat fiber source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords',trainer:'name detail'}
+const schemas={article:'name author type group topics detail limitations application references doi url',exercise:null,food:'name kcal protein carbs fat fiber source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords avatar',trainer:'name detail'}
 function admin(){
  return card(heading('Local system','Demo AI only · billing disabled')+row([S.users.length+' accounts',cat('exercise').length+' exercises',cat('article').length+' articles',S.threads.length+' inbox records'].map(tag).join(''))+'<hr>'+row(S.usage.map(x=>tag(x.coach+' · '+x.total+' questions')).join('')))+
  studio.adminPanel(S,filter.accounts)+
@@ -338,11 +348,12 @@ function content(v){
  const {kind,data:d,published}=editing
  const fields=['muscle','exercise'].includes(kind)
    ? libraryUI.editor(kind,d,S.catalog.filter(c=>c.kind==='muscle'),groups,S.catalog.filter(c=>c.published&&c.kind==='article'))
-   : schemas[kind].split(' ').map(k=>k==='group'?select(k,k,kind==='article'?['All',...groups]:groups,d[k]):['detail','prompt','ingredients','limitations','application','references'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':['topics','doi','fiber'].includes(k)?'':'required')).join('')
+   : schemas[kind].split(' ').map(k=>k==='avatar'?select(k,'Default portrait',['Mira','Theo'],d[k]):k==='group'?select(k,k,kind==='article'?['All',...groups]:groups,d[k]):['detail','prompt','ingredients','limitations','application','references'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':['topics','doi','fiber'].includes(k)?'':'required')).join('')
  dialog('Edit '+kind,form('content',fields+select('status','Visibility',['Published','Disabled / draft'],published?'Published':'Disabled / draft'),'Save content')+(editing.id&&!['coach','trainer'].includes(kind)?btn('Delete content','destroy','','bad'):''))
 }
 document.addEventListener('visibilitychange',backgroundCheck)
 window.addEventListener('popstate',followLocation)
+window.addEventListener('resize',()=>redrawMap?.())
 window.addEventListener('pageshow',e=>{ if(e.persisted)backgroundCheck() })
 setInterval(backgroundCheck,30000)
 modal.addEventListener('close',()=>{ if(!modal.open)modal.replaceChildren() })
@@ -377,6 +388,8 @@ document.addEventListener('click',async e=>{
  case 'logout':if($('#navigation.open'))toggleMenu(false);await change(a,{},'Signed out');break
  case 'close':modal.close();break
  case 'reset':filter={};render();break
+ case 'avatar':await change('profile',{data:{['avatar'+group]:v}});break
+ case 'suggest':$('[name=question]').value=v;$('[name=question]').focus();break
  case 'coach':group=v;navigate('Coaches');break
  case 'group':group=v;render();break
  case 'browseMuscle':{
