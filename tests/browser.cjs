@@ -1,30 +1,253 @@
-const {chromium}=require('playwright')
-;(async()=>{
-let browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined})
-try{
-const p=await browser.newPage({viewport:{width:1360,height:850}})
-p.setDefaultTimeout(3000)
-p.on('pageerror',e=>console.log('ERROR',e))
-const click=async text=>p.getByRole('button',{name:text,exact:true}).first().click()
-const fill=(k,v)=>p.locator('dialog [name='+k+']').fill(v)
-await p.goto('http://127.0.0.1:3190')
-await click('Get started')
-await fill('name','Alex');await fill('email',Date.now()+'@test.local');await fill('password','example-test-123')
-await click('Create account')
-await click('Create my plan →');await click('Generate and review');await click('Save plan');await click('Log session');await click('Save session')
-await p.waitForSelector('dialog',{state:'hidden'})
-for(const name of ['Progress','Nutrition','Research','Anatomy','Exercises','Coaches','Trainer','Notifications','Settings','Overview']){
-await p.locator('aside [data-v="'+name+'"]').click()
-console.log(name,await p.locator('main').innerText().then(x=>x.slice(0,40)))
-if(name==='Exercises'){await click('View details →');await click('☆ Save');await click('★ Saved');await click('Add to comparison')}
-if(name==='Coaches'){await p.fill('[name=question]','chest');await click('Ask coach');await click('Switch to Chest')}
-if(name==='Nutrition'){await click('Banana, raw');await click('Log food');await p.getByText('89.0',{exact:true}).waitFor()}
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { randomUUID } = require('node:crypto')
+const { startServer, launch, openPage, screenshot } = require('./browser-fixture.cjs')
+
+const sizes = [
+  { width: 1360, height: 850 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 }
+]
+const button = (scope, name) => scope.getByRole('button', { name, exact: true })
+const text = (scope, value) => scope.getByText(value, { exact: true })
+const field = (scope, name) => scope.locator('[name="' + name + '"]')
+const dialog = page => page.locator('dialog[open]')
+const shown = locator => locator.waitFor({ state: 'visible' })
+const hidden = locator => locator.waitFor({ state: 'hidden' })
+const heading = (page, name) => shown(page.getByRole('heading', { name, exact: true }))
+
+async function layout(page, screen) {
+  const overflow = await page.evaluate(() => {
+    const nodes = [document.documentElement, ...document.querySelectorAll('dialog[open], main, .card, .days')]
+    return nodes.filter(el => el.scrollWidth > el.clientWidth + 1)
+      .map(el => [el.className || el.tagName, el.scrollWidth, el.clientWidth])
+  })
+  assert.deepEqual(overflow, [], screen + ' overflows: ' + JSON.stringify(overflow))
 }
-await p.setViewportSize({width:390,height:844})
-for(const name of ['Workouts','Progress','Nutrition','Research','Anatomy','Exercises','Coaches','Trainer','Notifications','Settings','Overview']){
-await click('☰ Menu');await p.locator('aside [data-v="'+name+'"]').click()
-if(await p.evaluate(()=>document.documentElement.scrollWidth>390))throw Error('Overflow '+name)
+
+async function go(page, name) {
+  if (page.viewportSize().width <= 980) await button(page, '☰ Menu').tap()
+  await button(page.locator('aside'), name).click()
+  if (name === 'Overview') await shown(page.getByRole('heading', { name: /^Hi, / }))
+  else await heading(page, name)
+  await layout(page, name)
 }
-console.log('Mobile passed')
-}finally{await browser.close()}
-})()
+
+async function authenticate(page, account, register = true) {
+  const trigger = register
+    ? page.viewportSize().width <= 680 ? 'Build my plan →' : 'Get started'
+    : 'Sign in'
+  await button(page, trigger).click()
+  const modal = dialog(page)
+  await shown(modal)
+  assert.ok(await modal.evaluate(el => el.contains(document.activeElement)), 'Focus enters dialog')
+  if (register) await field(modal, 'name').fill(account.name)
+  await field(modal, 'email').fill(account.email)
+  await field(modal, 'password').fill(account.password)
+  await layout(page, trigger)
+  await button(modal, register ? 'Create account' : 'Sign in').click()
+  await heading(page, 'Hi, ' + account.name)
+  await layout(page, 'Dashboard')
+}
+
+async function logout(page) {
+  if (page.viewportSize().width <= 980) await button(page, '☰ Menu').tap()
+  await button(page.locator('aside'), 'Sign out').click()
+  await shown(button(page, 'Sign in'))
+  assert.equal(await page.locator('aside').count(), 0)
+}
+
+async function workout(page, account) {
+  const modal = dialog(page)
+  const title = 'Example week'
+  await button(page, 'Create my plan →').click()
+  await heading(page, 'Build your week')
+  await layout(page, 'Onboarding')
+  await button(modal, 'Generate and review').click()
+  await heading(page, 'Review plan')
+  await layout(page, 'Plan editor')
+  assert.equal(await field(modal, 'exercise0').inputValue(), 'Wall triceps press')
+  await field(modal, 'name').fill(title)
+  const save = button(modal, 'Save plan')
+  await save.scrollIntoViewIfNeeded()
+  assert.ok(await modal.evaluate(el => el.scrollTop > 0), 'Long editor scrolls to save')
+  await save.click()
+  await heading(page, title)
+  await button(page, 'Edit').click()
+  await field(modal, 'reps0').fill('9')
+  await save.click()
+  await hidden(modal)
+  await page.reload()
+  await heading(page, 'Hi, ' + account.name)
+  await go(page, 'Workouts')
+  await heading(page, title)
+  await shown(text(page, 'Wall triceps press · 1 × 9 · 90s rest'))
+  await button(page, 'Log session').first().click()
+  await heading(page, 'Record session')
+  assert.equal(await field(modal, 'reps0').inputValue(), '9')
+  await field(modal, 'reps0').fill('7')
+  await layout(page, 'Log session')
+  await button(modal, 'Save session').click()
+  await hidden(modal)
+  await go(page, 'Progress')
+  await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
+  await screenshot(page, 'progress-saved')
+  // Revisit after a reload for a stable view without transient save notices.
+  await page.reload()
+  await go(page, 'Progress')
+  await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
+  await screenshot(page, 'progress')
+  await logout(page)
+  await authenticate(page, account, false)
+  await shown(text(page, 'Level 1 · 40 XP'))
+  await screenshot(page, 'dashboard-welcome')
+  await page.reload()
+  await shown(text(page, 'Level 1 · 40 XP'))
+  await layout(page, 'Restored dashboard')
+  await screenshot(page, 'dashboard')
+  await go(page, 'Workouts')
+  await shown(text(page, 'Wall triceps press · 1 × 9 · 90s rest'))
+  await go(page, 'Progress')
+  await shown(text(page, 'Wall triceps press · 1 × 7 at 0 kg'))
+}
+
+async function library(page) {
+  await go(page, 'Exercises')
+  const modal = dialog(page)
+  await field(page.locator('main'), 'group').selectOption({ label: 'Legs' })
+  await field(page.locator('main'), 'q').fill('squat')
+  await button(page, 'Apply filters').click()
+  await heading(page, 'Chair squat')
+  assert.equal(await button(page, 'View details →').count(), 1)
+  await button(page, 'View details →').click()
+  await button(modal, '☆ Save').click()
+  await shown(button(modal, '★ Saved'))
+  await layout(page, 'Exercise detail')
+  await button(modal, 'Add to comparison').click()
+  await page.reload()
+  await go(page, 'Exercises')
+  await field(page, 'saved').selectOption({ label: 'Saved' })
+  await button(page, 'Apply filters').click()
+  await heading(page, 'Chair squat')
+  assert.equal(await button(page, 'View details →').count(), 1)
+  await button(page, 'View details →').click()
+  await button(modal, '★ Saved').click()
+  await shown(button(modal, '☆ Save'))
+  await page.keyboard.press('Escape')
+  await hidden(modal)
+  await shown(text(page, 'No matches. Try another search.'))
+  await button(page, 'Reset').click()
+  await heading(page, 'Hammer curl')
+  for (const name of ['Hammer curl', 'Chair squat']) {
+    await button(page.locator('.card').filter({ has: text(page, name) }), 'View details →').click()
+    await button(modal, 'Add to comparison').click()
+  }
+  await button(page, 'Compare (2)').click()
+  await shown(text(modal, 'Hammer curl'))
+  await shown(text(modal, 'Chair squat'))
+  await button(modal, 'Close').click()
+}
+
+async function coaching(page) {
+  await go(page, 'Coaches')
+  await button(page, 'Arms').click()
+  const question = 'Chest exercises'
+  await field(page, 'question').fill(question)
+  await button(page, 'Ask coach').click()
+  await button(page, 'Switch to Chest').click()
+  await heading(page, 'Chest Coach')
+  assert.equal(await text(page, question).count(), 0)
+  for (const name of ['Shoulders', 'Back', 'Legs', 'Arms']) {
+    await button(page, name).click()
+    await heading(page, name + ' Coach')
+  }
+  await shown(text(page, question))
+}
+
+async function otherScreens(page) {
+  await go(page, 'Nutrition')
+  await button(page, 'Banana, raw').click()
+  await button(page, 'Log food').click()
+  await shown(text(page, '89.0'))
+  await layout(page, 'Saved food')
+  await go(page, 'Research')
+  await field(page.locator('main'), 'q').fill('youth')
+  await button(page, 'Apply filters').click()
+  await heading(page, 'Position statement on youth resistance training')
+  assert.equal(await button(page, 'View details →').count(), 1)
+  await go(page, 'Anatomy')
+  await button(page, 'Legs').click()
+  await shown(button(page, 'Quadriceps'))
+  await page.locator('[data-view="Back"]').click()
+  await button(page, 'Reset').click()
+  for (const screen of ['Trainer', 'Notifications', 'Settings', 'Overview']) await go(page, screen)
+}
+
+async function permissions(page, promote, second) {
+  await authenticate(page, second)
+  assert.equal(await page.locator('aside [data-v=Admin]').count(), 0)
+  await shown(text(page, 'Level 1 · 0 XP'))
+  await go(page, 'Workouts')
+  await shown(text(page, 'Generate your first plan, then edit exercises and log sessions.'))
+  await go(page, 'Progress')
+  await shown(text(page, 'Log a workout to see your history.'))
+  await go(page, 'Coaches')
+  assert.equal(await text(page, 'Chest exercises').count(), 0)
+  await go(page, 'Nutrition')
+  assert.equal(await text(page, '89.0').count(), 0)
+  promote(second.email)
+  await page.reload()
+  await go(page, 'Admin')
+  await heading(page, 'Manage content')
+  await button(page, '+ Create').click()
+  await heading(page, 'Edit article')
+  const modal = dialog(page)
+  await layout(page, 'Admin form')
+  await field(modal, 'name').fill('Sample draft')
+  await field(modal, 'author').fill('Test editor')
+  await field(modal, 'type').fill('Example')
+  await field(modal, 'detail').fill('Fictional test record')
+  await field(modal, 'url').fill('https://example.test/fixture')
+  assert.equal(await field(modal, 'status').inputValue(), 'Disabled / draft')
+  await button(modal, 'Save content').click()
+  await hidden(modal)
+  const draft = page.locator('.line').filter({ hasText: 'Sample draft' })
+  await shown(text(draft, 'Disabled / draft'))
+}
+
+test('MuscleNova browser baseline', async t => {
+  const browser = await launch(t)
+  for (const viewport of sizes) {
+    await t.test(viewport.width + ' × ' + viewport.height, async view => {
+      const { origin, promote } = await startServer(view)
+      const member = { name: 'Alex', email: 'alex@example.test', password: randomUUID() }
+      const second = { name: 'Jordan', email: 'jordan@example.test', password: randomUUID() }
+      const page = await openPage(view, browser, origin, viewport)
+      await shown(button(page, 'Sign in'))
+      await layout(page, 'Landing')
+      await screenshot(page, 'landing')
+      await button(page, 'Sign in').focus()
+      await page.keyboard.press('Enter')
+      await heading(page, 'Welcome back')
+      await page.keyboard.press('Escape')
+      await hidden(dialog(page))
+      assert.ok(await button(page, 'Sign in').evaluate(el => el === document.activeElement))
+      await authenticate(page, member)
+      assert.equal(await page.locator('aside [data-v=Admin]').count(), 0)
+      await view.test('Create, edit, reload, log, sign out and verify after login', () => workout(page, member))
+      await view.test('Exercise filters, persistent favorites and comparison', () => library(page))
+      await view.test('Five coach tabs, handoff and history separation', () => coaching(page))
+      await view.test('Food total, research filter, anatomy and navigation', () => otherScreens(page))
+      await view.test('Separate member, private records and admin controls', async admin => {
+        const other = await openPage(admin, browser, origin, viewport)
+        await permissions(other, promote, second)
+        await page.reload()
+        await heading(page, 'Hi, Alex')
+        assert.equal(await page.locator('aside [data-v=Admin]').count(), 0)
+        await go(page, 'Research')
+        await heading(page, 'Position statement on youth resistance training')
+        assert.equal(await text(page, 'Sample draft').count(), 0)
+      })
+    })
+  }
+})
