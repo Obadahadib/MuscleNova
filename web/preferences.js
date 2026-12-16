@@ -19,7 +19,7 @@ export function updateProfile(user, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
   const current = JSON.parse(user.profile)
   const schedule = Object.hasOwn(input, 'split')
-  const allowed = ['name', 'preferences', 'updates']
+  const allowed = ['name', 'preferences', 'updates', 'allergies']
   if (schedule) {
     allowed.push(...Object.keys(trainingOptions), 'avoid', ...days)
     for (const [key, choices] of Object.entries(trainingOptions)) {

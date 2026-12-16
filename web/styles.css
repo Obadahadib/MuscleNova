@@ -344,3 +344,13 @@ dialog:has(.comparison) {width:min(920px,95vw)}
   .advanced .filter-grid label:last-child {grid-column:auto}
   .comparison button {font-size:13px;padding:8px}
 }
+
+/* Weekly planning and expandable records */
+.meal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:18px 0}
+.meal-week button {display:grid;gap:4px;padding:12px 0}
+.meal-week small {font-size:clamp(10px,2.4vw,13px)}
+.meal-week .active small {color:white}
+.meal-week b {font-size:19px}
+.card details>summary {cursor:pointer;color:var(--blue);font-weight:650;padding:12px 0}
+.card details form {margin-bottom:20px}
+.card .bubble{overflow-wrap:anywhere}

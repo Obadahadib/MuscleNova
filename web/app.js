@@ -1,3 +1,5 @@
+import * as research from './research.js'
+import * as meals from './meals.js'
 import * as studio from './studio.js'
 import * as libraryUI from './library.js'
 import * as account from './account.js'
@@ -218,14 +220,7 @@ function library(){
  const saved=new Set(log('favorite').map(x=>x.ref))
  const recent=log('recent').map(x=>x.ref)
  if(page==='Exercises')return libraryUI.exercises(cat('exercise'),cat('muscle'),groups,filter,saved,recent,compare)
- const list=cat('article')
- const filtered=list.filter(x=>JSON.stringify(x).toLowerCase().includes((filter.q||'').toLowerCase())
-   &&(!filter.type||filter.type==='All'||x.type===filter.type)
-   &&(!filter.saved||filter.saved==='All'||(filter.saved==='Saved'?saved.has(x.id):recent.includes(x.id))))
- if(filter.saved==='Recent')filtered.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
- return card(form('filter',field('q','Search research',filter.q,'search')+row(
-   select('type','Type',['All',...new Set(list.map(x=>x.type))],filter.type)+select('saved','Collection',['All','Saved','Recent'],filter.saved)),'Apply filters'))+
-   row(btn('Reset','reset'))+results(filtered)
+ return research.papers(cat('article'),groups,filter,saved,recent)
 }
 function details(id){
  const entry=item(id)
@@ -233,6 +228,8 @@ function details(id){
  const {kind,data:x}=entry
  const fav=log('favorite').find(y=>y.ref===id)
  if(kind==='muscle')return showMuscle(id)
+ if(kind==='coach'){group=x.group;return navigate('Coaches')}
+ if(kind==='article')return dialog(x.name,research.article({...x,id},cat('article'),cat('exercise'),cat('coach'),fav))
  if(kind==='exercise')return dialog(x.name,libraryUI.exerciseDetail({...x,id},cat('exercise'),cat('muscle'),cat('article'),fav,compare))
  const related=cat('exercise').filter(y=>y.id!==id&&(!x.group||y.group===x.group))
  dialog(x.name,stack(row(tag(x.group||kind)+btn(fav?'★ Saved':'☆ Save','fav',id))+
@@ -283,15 +280,15 @@ function readEditor(){
  if(mode==='session')draft.date=f.get('date')
  draft.rows=draft.rows.map((r,i)=>({name:f.get('exercise'+i),day:f.get('day'+i),...Object.fromEntries(['sets','reps','rest','kg'].map(k=>[k,+f.get(k+i)]))}))
 }
-const macros=['kcal','protein','carbs','fat']
+const macros=meals.macros
 function nutrition(){
  const foods=[...cat('food'),...log('custom')],date=filter.date||today()
  const entries=log('food').filter(x=>x.date===date)
  const total=k=>entries.reduce((a,x)=>a+Number(x[k]),0).toFixed(1)
  return card(heading('Food diary','Estimated totals from portions logged. No individual intake targets.')+form('filter',field('date','View day',date,'date','required'),'View diary')+'<hr>'+grid(macros.map(k=>'<div>'+tag(k==='kcal'?k:k+' (g)')+'<strong class="stat">'+total(k)+'</strong></div>').join(''))+
  entries.map(x=>'<div class="spread line">'+esc(x.meal)+' · '+esc(x.name)+' · '+esc(x.grams)+' g'+remove(x.id)+'</div>').join(''))+
- '<div class="two">'+card(heading('Log a food')+form('food',field('name','Food','','search','list="foods" required')+'<datalist id="foods">'+foods.map(x=>'<option value="'+esc(x.name)+'"></option>').join('')+'</datalist>'+row(select('meal','Meal',['Breakfast','Lunch','Dinner','Snack'])+field('grams','Grams',100,'number','min="1" max="3000" required'))+field('date','Date',date,'date','required'),'Log food')+'<br>'+btn('Create custom food','custom')+'<p>Starter values per 100 g · <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer">USDA FoodData Central</a>. Check product labels.</p>'+row(foods.map(x=>btn(x.name,'chooseFood',x.name)).join('')))+
- card(heading('Meal calendar')+form('meal',field('date','Day',date,'date','required')+field('name','Meal idea','','text','required')+field('ingredients','Shopping list'),'Add meal')+log('meal').sort((a,b)=>a.date.localeCompare(b.date)).map(x=>'<div class="line">'+esc(x.date)+' · '+esc(x.name)+'<p>'+esc(x.ingredients)+'</p>'+remove(x.id)+'</div>').join(''))+'</div>'+heading('Recipes')+results(cat('recipe'))
+ card(heading('Log a food')+form('food',field('name','Food','','search','list="foods" required')+'<datalist id="foods">'+foods.map(x=>'<option value="'+esc(x.name)+'"></option>').join('')+'</datalist>'+row(select('meal','Meal',meals.fields)+field('grams','Grams',100,'number','min="1" max="3000" required'))+field('date','Date',date,'date','required'),'Log food')+'<br>'+btn('Create custom food','custom')+'<p>Starter values per 100 g · <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noreferrer">USDA FoodData Central</a>. Check product labels.</p>'+row(foods.map(x=>btn(x.name,'chooseFood',x.name)).join('')))+
+ meals.calendar(date,log('meal'),cat('recipe'),foods,profile())
 }
 function rowOfRecords(best){
  const records=Object.entries(best).map(([k,v])=>tag(k+' · '+v+' kg'))
@@ -325,7 +322,7 @@ function notifications(){
 function settings(){
  return account.settings(S,settingsTab)
 }
-const schemas={article:'name author type detail url',exercise:null,food:'name kcal protein carbs fat source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords',trainer:'name detail'}
+const schemas={article:'name author type group topics detail limitations application references doi url',exercise:null,food:'name kcal protein carbs fat fiber source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords',trainer:'name detail'}
 function admin(){
  return card(heading('Local system','Demo AI only · billing disabled')+row([S.users.length+' accounts',cat('exercise').length+' exercises',cat('article').length+' articles',S.threads.length+' inbox records'].map(tag).join(''))+'<hr>'+row(S.usage.map(x=>tag(x.coach+' · '+x.total+' questions')).join('')))+
  studio.adminPanel(S,filter.accounts)+
@@ -337,7 +334,7 @@ function content(v){
  const {kind,data:d,published}=editing
  const fields=['muscle','exercise'].includes(kind)
    ? libraryUI.editor(kind,d,S.catalog.filter(c=>c.kind==='muscle'),groups,S.catalog.filter(c=>c.published&&c.kind==='article'))
-   : schemas[kind].split(' ').map(k=>k==='group'?select(k,k,groups,d[k]):['detail','prompt'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':'required')).join('')
+   : schemas[kind].split(' ').map(k=>k==='group'?select(k,k,kind==='article'?['All',...groups]:groups,d[k]):['detail','prompt','ingredients','limitations','application','references'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':['topics','doi','fiber'].includes(k)?'':'required')).join('')
  dialog('Edit '+kind,form('content',fields+select('status','Visibility',['Published','Disabled / draft'],published?'Published':'Disabled / draft'),'Save content')+(editing.id&&!['coach','trainer'].includes(kind)?btn('Delete content','destroy','','bad'):''))
 }
 document.addEventListener('visibilitychange',backgroundCheck)
@@ -407,6 +404,17 @@ document.addEventListener('click',async e=>{
  else draft.rows.push({name:cat('exercise')[0].name,day:draft.rows.at(-1)?.day||weekday(),sets:1,reps:8,rest:90,kg:0})
  editor();break
  case 'remove':if(confirm('Delete this record?'))await change('remove',{id},'Deleted');break
+ case 'week':filter.date=v;render();break
+ case 'newMeal':case 'editMeal':case 'copyMeal':{
+   const x=a==='newMeal'?item(id)?.data||{}:{...log('meal').find(m=>m.id===id)}
+   if(a==='copyMeal'){delete x.id;delete x.date}
+   dialog('Plan a meal',meals.mealForm(x,filter.date||today()));break}
+ case 'logMeal':{
+   const x=log('meal').find(m=>m.id===id)
+   const totals=meals.nutrients(x,[...cat('food'),...log('custom')])
+   if(!totals)throw Error('Check ingredient names and quantities.')
+   filter.date=x.date
+   await save('food',{...totals,name:x.name,date:x.date,meal:x.meal||'Meal'});break}
  case 'chooseFood':$('[data-f="food"] input').value=v;break
  case 'custom':dialog('Custom food · per 100 g',form('custom',field('name','Name','','text','required')+macros.map(k=>field(k,k,'','number','required min="0" step="any"')).join(''),'Save food'));break
  case 'reply':dialog('Client response',studio.replyForm(id,log('plan')));break
@@ -486,7 +494,14 @@ document.addEventListener('submit',async e=>{
  if(!x)throw Error('Choose a listed food or create one first.')
  for(const k of macros)d[k]=Number(x[k])*Number(d.grams)/100
  filter.date=d.date;await save(f,d);break}
- case 'measurement':case 'custom':case 'meal':await save(f,d);break
+ case 'diet':await change('profile',{data:d});break
+ case 'meal':{
+   const id=+d.id||undefined
+   delete d.id
+   d.servings=+d.servings
+   filter.date=d.date
+   await save('meal',d,id);break}
+ case 'measurement':case 'custom':await save(f,d);break
  case 'accounts':filter.accounts=d.q;render();break
  case 'slot':await change(f,{starts:new Date(d.starts).getTime()});break
  case 'client':await change(f,{id:+d.id,stage:d.stage,trainer:+d.trainer||null});break
