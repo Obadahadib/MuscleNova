@@ -1,0 +1,1 @@
+The responsive web client is the current mobile implementation. Reuse web/planner.js in a future Expo project. Add HTTPS transport and mobile session management before connecting a native client. No native build or store registration exists.
