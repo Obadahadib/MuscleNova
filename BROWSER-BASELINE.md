@@ -1,5 +1,33 @@
 # MuscleNova browser verification
 
+## Connected local edition · database version 4
+
+The clean checkout for [the tested application commit](https://github.com/Obadahadib/MuscleNova/commit/ea982a28e1fb690647efec8ff8d6c4c658e6efc8) passed 25 Node test entries and 57 Chromium scenarios. The browser runner reports 77 passes because it also counts five groups and their fifteen viewport subgroups. No tests failed, were cancelled or skipped. The checkout reused the locked Playwright dependencies and local Chromium executable. Tests used temporary databases and fictional accounts.
+
+| Browser workflow | Desktop 1360 × 850 | Tablet 768 × 1024 | Phone 390 × 844 |
+| --- | ---: | ---: | ---: |
+| Baseline | 7/7 | 7/7 | 7/7 |
+| Accounts | 3/3 | 3/3 | 3/3 |
+| Anatomy and exercise library | 3/3 | 3/3 | 3/3 |
+| Connected workspaces | 4/4 | 4/4 | 4/4 |
+| Operator controls | 2/2 | 2/2 | 2/2 |
+| **Total** | **19/19** | **19/19** | **19/19** |
+
+The six additional scenarios per viewport cover the following workflows.
+
+1. Schedule a recipe, change servings, check ingredient totals, log a meal and switch weeks.
+2. Select a rear shoulder landmark in the model, filter the research catalog, inspect the DOI, save a paper, open a coach, choose a portrait and request a reading.
+3. Create a custom split, select a preferred movement, separate two sets with different repetitions and compare the total over a 30-day period.
+4. Use independent staff and member browser contexts to open and reserve a time, opt into history sharing, accept the appointment, assign a plan, review and save a copy, and verify updates and dashboard layout settings.
+5. Search for a member in Admin, suspend them, observe session revocation, then restore and sign in.
+6. Change an exercise variation as an administrator and verify it on the member account.
+
+Node checks additionally cover 30-minute slot conflicts, access by a different trainer, cancellation and release, consent revocation, activity accounting, foreign keys, synthetic upgrades, shopping arithmetic, plan selection and local startup. The launcher test disables automatic browser opening and checks the local server and web manifest. No Windows or macOS shell was available for native launcher testing.
+
+The suite generated 83 local screenshots. Browser requests outside loopback were blocked. No external video, DOI destination, real AI, app installation, physical phone, Safari or Firefox was tested. The browser used Chromium 158.0.8127.0 on Linux with touch emulation at the two smaller viewports. Browser tests check selected interactions and overflow. No claim is made about every device, clinical validity or production readiness.
+
+Earlier results below describe their respective historical builds.
+
 ## Phase 2.1 · 16 December 2026
 
 A clean development checkout passed 17 Node test entries and 39 browser scenarios. The browser runner also counts 12 grouping entries, for 51 total. Zero failures or skipped tests in either run.
