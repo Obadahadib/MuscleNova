@@ -1,3 +1,4 @@
+import * as studio from './studio.js'
 import * as libraryUI from './library.js'
 import * as account from './account.js'
 import * as ui from './ui.js'
@@ -313,15 +314,13 @@ function progress(){
  card(heading('Private check-ins')+form('measurement',row(field('date','Date',today(),'date','required')+field('name','Measurement or training note','','text','required')),'Save check-in')+log('measurement').map(x=>'<div class="line spread">'+esc(x.date)+' · '+esc(x.name)+remove(x.id)+'</div>').join(''))
 }
 function trainer(){
- const staff=S.user.role!=='member',t=cat('trainer')[0]
- return card(heading(t?.name||'Trainer',t?.detail)+ (staff?'<p>Staff workspace · all authorized staff share this inbox.</p>':form('contact',select('kind','Request',['message','consultation','plan request','appointment'])+field('when','Preferred time for appointments (local)','','datetime-local')+area('body','Message or goals'),'Send to local inbox')))+
- empty(S.threads.map(x=>card(row(tag(x.kind)+(x.kind==='appointment'?tag(x.status):'')+'<small>'+esc(x.name)+' · '+new Date(x.created).toLocaleString()+'</small>')+'<p class="bubble">'+esc(x.body)+'</p>'+(staff?row(btn('Respond','reply',x.client)+(x.kind==='appointment'?['Accepted','Declined','Completed'].map(s=>btn(s,'decision',x.id+'-'+s)).join(''):'')):''))).join(''),'No coaching requests yet.')
+ return studio.trainer(S,cat('trainer')[0])
 }
 function notifications(){
  if(profile().updates==='No')return card('Updates are disabled in Settings.')
  const last=log('read')[0]?.created||0
  return card(heading('Local updates','Updates are refreshed when you reload.')+row(btn('Mark all read','read')+btn('Refresh','refresh'))+
- empty([...S.threads,...log('session').map(x=>({...x,body:'Session recorded · '+x.name}))].sort((a,b)=>b.created-a.created).map(x=>'<div class="line">'+(x.created>last?tag('New'):'')+' '+esc(x.body)+'</div>').join('')))
+ empty([...S.notices,...S.threads.map(x=>({...x,created:x.changed||x.created,body:(x.kind==='appointment'?x.status+' · ':'')+studio.localText(x.body)})),...log('session').map(x=>({...x,body:'Session recorded · '+x.name}))].sort((a,b)=>b.created-a.created).map(x=>'<div class="line">'+(x.created>last?tag('New'):'')+' '+esc(x.body)+'</div>').join('')))
 }
 function settings(){
  return account.settings(S,settingsTab)
@@ -329,7 +328,7 @@ function settings(){
 const schemas={article:'name author type detail url',exercise:null,food:'name kcal protein carbs fat source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords',trainer:'name detail'}
 function admin(){
  return card(heading('Local system','Demo AI only · billing disabled')+row([S.users.length+' accounts',cat('exercise').length+' exercises',cat('article').length+' articles',S.threads.length+' inbox records'].map(tag).join(''))+'<hr>'+row(S.usage.map(x=>tag(x.coach+' · '+x.total+' questions')).join('')))+
- card(heading('Accounts','Roles are assigned using the local maintenance command.')+S.users.map(x=>'<div class="line">'+esc(x.email)+' · '+esc(x.role)+'</div>').join(''))+
+ studio.adminPanel(S,filter.accounts)+
  card(heading('Manage content')+form('filter',select('kind','Collection',Object.keys(schemas),filter.kind),'Open collection')+'<hr>'+(!['coach','trainer'].includes(filter.kind)?btn('+ Create','content',filter.kind||'article'):'')+S.catalog.filter(x=>x.kind===(filter.kind||'article')).map(x=>'<div class="line spread">'+esc(x.data.name)+tag(x.published?'Published':'Disabled / draft')+btn('Edit','content',x.id)+'</div>').join(''))
 }
 let editing
@@ -410,7 +409,12 @@ document.addEventListener('click',async e=>{
  case 'remove':if(confirm('Delete this record?'))await change('remove',{id},'Deleted');break
  case 'chooseFood':$('[data-f="food"] input').value=v;break
  case 'custom':dialog('Custom food · per 100 g',form('custom',field('name','Name','','text','required')+macros.map(k=>field(k,k,'','number','required min="0" step="any"')).join(''),'Save food'));break
- case 'reply':dialog('Client response',form('contact',field('client','',id,'hidden')+select('kind','Type',['reply','assignment','note'])+area('body','Message, plan or staff-only note'),'Save'));break
+ case 'reply':dialog('Client response',studio.replyForm(id,log('plan')));break
+ case 'manage':dialog('Manage account',studio.accountForm(S.users.find(u=>u.id===id)));break
+ case 'book':dialog('Reserve appointment',studio.booking(S.slots.find(s=>s.id===id)));break
+ case 'unslot':await change('slot',{id},'Time withdrawn');break
+ case 'sharing':await change('sharing',{share:!S.sharing},S.sharing?'Sharing disabled':'Training history shared');break
+ case 'importPlan':draft=structuredClone(S.threads.find(x=>x.id===id).plan);mode='plan';editor();break
  case 'decision':await change('decision',{id:+v.split('-')[0],status:v.split('-')[1]});break
  case 'content':content(v);break
  case 'destroy':if(confirm('Permanently delete this content?'))await change('content',{kind:editing.kind,id:editing.id,remove:true});break
@@ -483,8 +487,16 @@ document.addEventListener('submit',async e=>{
  for(const k of macros)d[k]=Number(x[k])*Number(d.grams)/100
  filter.date=d.date;await save(f,d);break}
  case 'measurement':case 'custom':case 'meal':await save(f,d);break
- case 'contact':if(d.kind==='appointment'&&!d.when)throw Error('Choose an appointment time.')
- await change(f,{kind:d.kind,body:(d.when?d.when+' · ':'')+d.body,client:+d.client||null});break
+ case 'accounts':filter.accounts=d.q;render();break
+ case 'slot':await change(f,{starts:new Date(d.starts).getTime()});break
+ case 'client':await change(f,{id:+d.id,stage:d.stage,trainer:+d.trainer||null});break
+ case 'manage':await change(f,{id:+d.id,role:d.role,suspended:d.status==='1',password:d.password});break
+ case 'contact':{
+   if(d.kind==='appointment'&&!d.when&&!d.slot)throw Error('Choose an appointment time.')
+   if(d.plan&&d.kind!=='assignment')throw Error('Select assignment to attach a plan.')
+   const plan=d.plan?log('plan').find(x=>x.id===+d.plan):undefined
+   await change(f,{kind:d.kind,body:(d.when?new Date(d.when).toISOString()+' · ':'')+d.body,client:+d.client||null,slot:+d.slot||null,plan})
+   break}
  case 'content':{
  const published=d.status==='Published';delete d.status
  let targets
