@@ -9,7 +9,7 @@ import {changePassword,recoverPassword,sessionInfo,validPassword} from './db/acc
 import {updateProfile} from './web/preferences.js'
 import {groups} from './db/seed.js'
 const port=Number(process.env.PORT||3000)
-const files=['manifest.webmanifest','icon.svg','coaches.js','insights.js','research.js','meals.js','studio.js','index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js','account.js','library.js']
+const files=['variations.js','manifest.webmanifest','icon.svg','coaches.js','insights.js','research.js','meals.js','studio.js','index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js','account.js','library.js']
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
@@ -82,6 +82,7 @@ function api(b,hash,res){
  if(['contact','decision','slot','client','sharing'].includes(a))return coaching(u,b,validPlan)
  if(a==='logout'||a==='close'){
  if(a==='close'){
+ check(!one('SELECT 1 FROM clients WHERE trainer=?',uid),'Reassign your clients before deleting this staff account.',409)
  check(match(String(b.password),one('SELECT password FROM users WHERE id=?',uid).password),'Incorrect password')
  run('DELETE FROM users WHERE id=?',uid)
  }
@@ -107,6 +108,7 @@ function api(b,hash,res){
  }
  if(['session','meal','food','measurement'].includes(k))check(validDate(d.date),'Choose a valid date.')
  if(k==='meal'||k==='measurement')check(str(d.name)&&(!d.ingredients||str(d.ingredients,2500)))
+ if(k==='meal'||k==='food')check(!d.meal||str(d.meal,60))
  if(k==='meal'&&d.servings!==undefined)check(Number.isInteger(d.servings)&&d.servings>0&&d.servings<=20)
  if(k==='food'||k==='custom')check(str(d.name)&&['protein','fat','kcal','carbs'].every(f=>Number.isFinite(+d[f])&&+d[f]>=0&&+d[f]<10000),'Check food values.')
  if(k==='chat'){
@@ -130,7 +132,8 @@ function api(b,hash,res){
  if(b.remove){check(!['coach','trainer'].includes(k));run('DELETE FROM catalog WHERE kind=? AND id=?',k,id)}
  else{
  check(str(d.name)&&Object.values(d).every(v=>typeof v==='string'||typeof v==='number'))
- if(k==='coach')check(groups.includes(d.group))
+ if(k==='coach')check(groups.includes(d.group)&&(!d.avatar||['Mira','Theo'].includes(d.avatar)))
+ if(k==='article')check(['topics','type','group','url','author','limitations','application','references','doi'].every(key=>d[key]==null||typeof d[key]==='string'))
  if(k==='coach')check(str(d.keywords)&&catalog().some(c=>c.id===id&&c.kind===k&&c.data.group===d.group))
  if(k==='article'){
    check(new URL(d.url).protocol==='https:'&&d.url.startsWith('https://'),'Use an HTTPS source.')

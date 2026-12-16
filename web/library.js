@@ -1,3 +1,4 @@
+import { variations } from './variations.js'
 import { btn, esc, empty } from './ui.js'
 
 const options = (values,current) => values.map(v =>
@@ -132,6 +133,8 @@ export function exerciseDetail(x,list,muscles,papers,saved,compare) {
   const primary=muscles.filter(m=>m.id===x.targets?.primary)
   const alternatives=list.filter(y=>y.id!==x.id && y.group===x.group)
     .sort((a,b)=>Number(b.muscle===x.muscle)-Number(a.muscle===x.muscle))
+  const [easier,progression]=variations(x)
+  const similar=alternatives.filter(y=>y.pattern===x.pattern)
   const steps=x.detail?.split(/(?<=\.)\s+|\n/).filter(Boolean)||[]
   return `<div class="stack exercise-info">${tags([x.group,x.equipment,x.difficulty])}
     <div class="row">${star(x,saved)}${btn(compare.includes(x.id)?'Remove from comparison':'Add to comparison','pick',x.id)}</div>
@@ -143,7 +146,12 @@ export function exerciseDetail(x,list,muscles,papers,saved,compare) {
     <div class="tip"><strong>Common mistake</strong><p>${esc(x.mistake)}</p></div></section>
     ${x.equipment==='Machine' && videos.has(x.name) ? `<a href="https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/${videos.get(x.name)}" target="_blank" rel="noopener noreferrer">Watch a demonstration on Mayo Clinic</a>` : ''}
     <p>Practice example · 1 set of 8 easy repetitions for repeated movements. Rest at least 90 seconds or longer as needed. Breathe freely and exhale during effort. Stop if anything hurts. Ask a qualified coach to check technique and equipment fit.</p>
-    ${linked('Other movements in '+esc(x.group),alternatives.slice(0,4))}
+    ${x.demo?.startsWith('https://')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.demo)+'">External demonstration ↗</a>':''}
+    ${easier||progression?`<section class="tip"><h3>Variations to review with a coach</h3>
+      ${easier?'<p><b>Simplify</b> · '+esc(easier)+'</p>':''}
+      ${progression?'<p><b>Practice control</b> · '+esc(progression)+'</p>':''}</section>`:''}
+    ${linked('Same movement pattern',similar.slice(0,4))}
+    ${linked('Other movements in '+esc(x.group),alternatives.filter(y=>y.pattern!==x.pattern).slice(0,3))}
     ${reading(papers,x)}<div class="row">${coach(x)}${btn('Workouts','go','Workouts')}</div></div>`
 }
 
@@ -152,7 +160,7 @@ export function comparison(items,muscles) {
   const rows=[
     ['Primary',x=>x.muscle],['Supporting',x=>support(x,muscles).map(m=>m.name).join(', ')],
     ['Equipment',x=>x.equipment],['Level',x=>x.difficulty],['Type',x=>x.type],
-    ['Pattern',x=>x.pattern],['Goal',x=>x.goal],['Technique',x=>x.detail],['Watch for',x=>x.mistake]
+    ['Simpler version',x=>variations(x)[0]],['Pattern',x=>x.pattern],['Goal',x=>x.goal],['Technique',x=>x.detail],['Watch for',x=>x.mistake]
   ]
   return `<p>${items.length===1?'Add a second exercise to compare.':'Compare targets, equipment and technique. Scroll sideways to see more.'}</p>
     <div class="comparison" tabindex="0"><table><thead><tr><th>Exercise</th>${items.map(x=>'<th scope="col">'+esc(x.name)+'</th>').join('')}</tr></thead>
@@ -181,5 +189,11 @@ export function editor(kind,d,muscles,groups,articles) {
     menu('equipment','Equipment',['Bodyweight','Dumbbells','Band','Machine','Barbell','Kettlebell'])+
     menu('difficulty','Difficulty',['Beginner','Intermediate','Advanced'])+
     menu('type','Exercise type',['Compound','Isolation'])+input('pattern','Movement pattern')+
-    menu('goal','Training goal',['Technique','Control','Strength'])+description+input('mistake','Common mistake')+readingLinks
+    menu('goal','Training goal',['Technique','Control','Strength'])+description+input('mistake','Common mistake')+
+    `<details class="targets"><summary>Variations and demonstration</summary>
+      <label>Simpler variation<input name="easier" maxlength="500" value="${esc(d.easier)}"></label>
+      <label>Control progression<input name="progression" maxlength="500" value="${esc(d.progression)}"></label>
+      <small>Leave blank to use the movement pattern’s examples when available.</small>
+      <label>Reviewed demonstration link<input type="url" name="demo" placeholder="https://" maxlength="500" value="${esc(d.demo)}"></label>
+    </details>`+readingLinks
 }

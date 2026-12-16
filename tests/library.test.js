@@ -1,3 +1,4 @@
+import {variations} from '../web/variations.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -61,6 +62,7 @@ test('All starter links resolve and admin changes respect member access and stab
   for(const {data} of exercises) {
     const {primary,secondary,related}=data.targets
     assert.ok(data.pattern && data.goal && data.mistake && data.detail)
+    assert.ok(variations(data).every(Boolean),data.name)
     assert.equal(muscles.find(m=>m.id===primary).data.group,data.group)
     for(const id of [primary,...secondary,...related]){
       assert.ok(muscles.some(m=>m.id===id))
@@ -103,4 +105,29 @@ test('Search distinguishes equipment, supporting targets, related anatomy and pe
   assert.deepEqual(ids({q:'  HELPER   press ',saved:'Saved'}),[5])
   assert.deepEqual(ids({muscle:'Neighbor',mode:'Machine'}),[])
   assert.deepEqual(ids({q:'unrelated'}),[])
+})
+
+test('Version 3 upgrade preserves local content and private coaching history across restarts',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'nova-v3-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const env={...process.env,DB:join(dir,'copy.sqlite')}
+  const db=new DatabaseSync(env.DB)
+  for(const n of [1,2,3])db.exec(readFileSync('db/00'+n+'.sql','utf8'))
+  db.exec(`PRAGMA user_version=3;
+    INSERT INTO users(email,name,password,created) VALUES('sample@example.test','Example','unused',1);
+    INSERT INTO coaching(client,kind,body,created) VALUES(1,'note','Fictional note',2);
+    INSERT INTO catalog(kind,data,published) VALUES('recipe','{"name":"Berry porridge","detail":"My draft"}',0);
+    INSERT INTO entries(owner,kind,data,created) VALUES(1,'meal','{"name":"Local meal","date":"2026-01-05"}',3);`)
+  db.close()
+  for(let i=0;i<2;i++)execFileSync(process.execPath,['db/store.js'],{env})
+  const result=new DatabaseSync(env.DB)
+  t.after(()=>result.close())
+  assert.equal(result.prepare('PRAGMA user_version').get().user_version,4)
+  assert.equal(result.prepare('SELECT client FROM clients').get().client,1)
+  assert.equal(result.prepare('SELECT sharing FROM clients').get().sharing,0)
+  assert.equal(result.prepare("SELECT body FROM coaching WHERE kind='note'").get().body,'Fictional note')
+  assert.equal(JSON.parse(result.prepare('SELECT data FROM catalog WHERE published=0').get().data).detail,'My draft')
+  assert.equal(result.prepare("SELECT count(*) AS n FROM catalog WHERE json_extract(data,'$.name')='Berry porridge'").get().n,1)
+  assert.equal(JSON.parse(result.prepare('SELECT data FROM entries').get().data).name,'Local meal')
+  assert.deepEqual(result.prepare('PRAGMA foreign_key_check').all(),[])
 })

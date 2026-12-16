@@ -54,6 +54,12 @@ export function editLibrary({id, kind, data, targets, remove, published}) {
           'A published exercise uses this muscle. Edit its links first.')
       }
     } else {
+      for(const field of ['easier','progression','demo']){
+        if(!data[field])continue
+        requireField(typeof data[field]==='string'&&data[field].length<=500,'Check '+field)
+        record[field]=data[field].trim()
+      }
+      if(record.demo)requireField(record.demo.startsWith('https://')&&URL.canParse(record.demo),'Use an HTTPS demonstration link.')
       requireField(Array.isArray(targets?.secondary) && Array.isArray(targets?.related),'Choose exercise links.')
       const seen=new Set()
       for (const [role,ids] of [['primary',[targets.primary]],['secondary',targets.secondary],['related',targets.related]]) {

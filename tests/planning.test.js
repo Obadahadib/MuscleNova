@@ -42,3 +42,9 @@ test('Every starter anatomy entry has a schematic landmark',()=>{
   for(const muscle of anatomy)assert.ok(landmark(muscle.name)?.every(Number.isFinite),muscle.name)
   assert.equal(landmark('Custom record'),null)
 })
+import {variations} from '../web/variations.js'
+import {movements} from '../db/movements.js'
+test('Variation controls use the editor override and omit unknown pattern defaults',()=>{
+  for(const {data} of movements)assert.ok(variations(data).every(Boolean),data.pattern)
+  assert.deepEqual(variations({pattern:'New',easier:'Reviewed'}),['Reviewed',undefined])
+})

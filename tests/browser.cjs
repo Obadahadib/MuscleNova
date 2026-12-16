@@ -774,3 +774,53 @@ test('Connected workspaces',async t=>{
     await view.test('Book, accept, share, assign and import a workout',()=>scheduling(page,staff))
   })
 })
+
+test('Operator controls',async t=>{
+  const browser=await launch(t)
+  for(const viewport of sizes)await t.test(viewport.width+' × '+viewport.height,async view=>{
+    const {origin,promote}=await startServer(view)
+    const page=await openPage(view,browser,origin,viewport)
+    const staff=await openPage(view,browser,origin,viewport)
+    const member={email:'member@example.test',name:'Member',password:randomUUID()}
+    const owner={email:'owner@example.test',name:'Admin',password:randomUUID()}
+    await authenticate(page,member)
+    await authenticate(staff,owner)
+    promote(owner.email)
+    await staff.reload()
+    await view.test('Find, suspend, revoke, restore and sign in again',async()=>{
+      await go(staff,'Admin')
+      await field(staff.locator('main'),'q').fill(member.email)
+      await button(staff,'Find accounts').click()
+      const changeStatus=async status=>{
+        await button(staff,'Manage').click()
+        const modal=dialog(staff)
+        await field(modal,'status').selectOption({label:status})
+        await field(modal,'password').fill(owner.password)
+        await button(modal,'Apply account change').click()
+        await hidden(modal)
+      }
+      await changeStatus('Suspended')
+      await shown(staff.getByText(/member@example.test · member · Suspended/))
+      await page.reload()
+      await shown(button(page,'Sign in'))
+      await changeStatus('Enabled')
+      await authenticate(page,member,false)
+    })
+    await view.test('Save exercise variation and show it to members',async()=>{
+      await field(staff,'kind').selectOption('exercise')
+      await button(staff,'Open collection').click()
+      const line=staff.locator('.line').filter({hasText:'Wall triceps press'})
+      await button(line,'Edit').click()
+      const modal=dialog(staff)
+      await text(modal,'Variations and demonstration').click()
+      await field(modal,'easier').fill('Sample easier variation')
+      await button(modal,'Save content').click()
+      await hidden(modal)
+      await page.reload()
+      await go(page,'Exercises')
+      await button(page.locator('.movement').filter({hasText:'Wall triceps press'}),'View details →').click()
+      await shown(dialog(page).getByText(/Sample easier variation/))
+      await layout(page,'Adjusted movement')
+    })
+  })
+})
