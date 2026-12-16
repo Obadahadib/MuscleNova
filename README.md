@@ -46,20 +46,32 @@ PORT defaults to 3000 and DB to nova.sqlite relative to the project root. Set th
 - db/ stores users, sessions, catalog documents, owner-scoped records and coaching separately. Catalog and entry fields are JSON. This supports local iteration, with fewer database constraints than a normalized PostgreSQL design. For scaling, normalize movements, joins, sets, ingredients, messages and coach versions, migrate transactionally and verify record counts and access boundaries.
 - ai/ holds local responses and a provider interface. Configuration and data live on the server. No secret belongs in web/ or Git.
 
-## Run tests
+## Run tests on the development branch
+
+The app still starts with Node alone. Browser tests use the locked Playwright development dependency. No GitHub login, production account, API key, hosting or separate server is needed.
+
+1. Download the [development ZIP](https://github.com/Obadahadib/MuscleNova/archive/refs/heads/development.zip). Extract it into a fresh folder.
+2. Open the folder containing package.json. On Windows type `cmd` into File Explorer’s address bar and press Enter. On Mac open Terminal, type `cd ` with a space, drag this folder into Terminal and press Return.
+3. With Node 24 installed, enter these commands one at a time. The first two download the test dependencies and Chromium. Run them once per fresh checkout or browser version change.
 
 ```sh
-node --test tests/*.test.js
+npm ci
+npm run browser:install
+npm run test:all
 ```
 
-The tests use disposable SQLite storage and port 3189. Template tests render strings without a browser. An optional Playwright script is included for browser testing. It needs a separately installed Playwright and its Chromium browser, or CHROMIUM set to an existing executable. Start a disposable server with PORT=3190 DB=browser-test.sqlite node server.js, then run node tests/browser.cjs in a second terminal. The script creates an account. It was not verified here.
+For later runs, `npm run test:all` runs the Node checks followed by the browser suite. Both sections should report zero failures. Use `npm test` for the Node checks alone or `npm run test:browser` for browser checks alone. The original Node checks use port 3189. Run one copy of the Node checks at a time.
+
+Browser tests choose a temporary loopback port and SQLite file per viewport. They use fictional accounts, reject external page requests and stop their servers automatically. Full-page screenshots go into test-results by width, ignored by Git. Each successful run replaces the previous screenshots with the same names. See [the Phase 1.1 findings](BROWSER-BASELINE.md) for what the checks cover and what still needs work.
+
+If Chromium downloads are unavailable and an existing compatible Chromium is available, set CHROMIUM to the full executable path before running the browser tests. In Windows Command Prompt use `set "CHROMIUM=C:\path\to\chrome.exe"`. In macOS or Linux use `export CHROMIUM="/path/to/chromium"`. Replace the example with the actual executable path. The default installation is preferred when available.
 
 ## GitHub checkout
 
 Clone the project into a new directory and run the test suite with Node 24 before starting the server.
 
 ```sh
-git clone https://github.com/Obadahadib/MuscleNova.git
+git clone --branch development https://github.com/Obadahadib/MuscleNova.git
 cd MuscleNova
 node --test tests/*.test.js
 node server.js
