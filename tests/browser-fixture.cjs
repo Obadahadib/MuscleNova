@@ -45,9 +45,11 @@ async function openPage(t, browser, origin, viewport) {
 async function screenshot(page, name, clip) {
   const output = join(root, 'test-results', String(page.viewportSize().width))
   await mkdir(output, { recursive: true })
+  // Never capture populated credentials, even when Show password is on.
+  const secrets = page.locator('input[type=email],input[type=password],input[autocomplete$=password],input[name=code]')
+  assert.ok(await secrets.evaluateAll(inputs => inputs.every(el => !el.value)), 'Clear credentials before taking a screenshot')
   await page.screenshot({
-    path: join(output, name + '.png'), animations: 'disabled', fullPage: true, clip,
-    mask: [page.locator('input[type=email],input[type=password]')]
+    path: join(output, name + '.png'), animations: 'disabled', fullPage: true, clip
   })
 }
 
