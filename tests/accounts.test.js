@@ -60,7 +60,7 @@ test('Profiles, saved days and sessions stay with the signed-in account', async 
   assert.equal((await a('session')).count, 2)
   await a('logoutOthers')
   assert.equal((await a('session')).count, 1)
-  await other('session', {}, 401)
+  assert.deepEqual(await other('session'), {count:0})
   await other('profile', { data: {name:'Test'} }, 401)
   assert.equal((await b('session')).count, 1)
 })

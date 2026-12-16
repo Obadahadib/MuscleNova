@@ -6,7 +6,7 @@ import {changePassword,recoverPassword,sessionInfo,validPassword} from './db/acc
 import {updateProfile} from './web/preferences.js'
 import {groups} from './db/seed.js'
 const port=Number(process.env.PORT||3000)
-const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js']
+const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.svg','ui.js','weight.svg','preferences.js','account.js']
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
@@ -39,6 +39,7 @@ function api(b,hash,res){
  }
  const u=getUser(hash), admin=u?.role==='admin', staff=u&&u.role!=='member'
  if(a==='state'&&!u)return {}
+ if(a==='session'&&(!u||('expectedUser' in b&&b.expectedUser!==u.id)))return {count:0}
  check(u,'Please sign in',401)
  const uid=u.id
  // A different tab can replace the cookie while an old form is still open.

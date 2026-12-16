@@ -1,3 +1,4 @@
+import * as account from './account.js'
 import * as ui from './ui.js'
 const {esc,btn,landing,empty}=ui
 import {days,generate} from './planner.js'
@@ -5,6 +6,7 @@ import {atlas} from './atlas.js'
 const $=s=>document.querySelector(s), root=$('#app'),modal=$('dialog')
 const groups=['Arms','Shoulders','Chest','Back','Legs']
 let S={},page='Overview',group='Arms',compare=[],draft,mode,filter={},noticeTimer
+let settingsTab='Profile', sessionVersion=0
 const today=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const weekday=()=>days[(new Date().getDay()+6)%7]
 const cat=k=>S.catalog.filter(x=>x.kind===k&&x.published).map(x=>({...x.data,id:x.id}))
@@ -48,12 +50,13 @@ function showError(message) {
 }
 
 async function request(action, params = {}) {
+  const version = sessionVersion
   const timeout = AbortSignal.timeout(15000)
   let response
   try {
     response = await fetch('/api', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, ...params }), signal: timeout
+      body: JSON.stringify({ action, ...params, expectedUser: S.user?.id }), signal: timeout
     })
   } catch {
     throw Error('Connection interrupted. Check the local server and refresh before retrying.')
@@ -61,14 +64,23 @@ async function request(action, params = {}) {
   let data
   try { data = await response.json() }
   catch { throw Error('Unexpected server response. Refresh the page to try again.') }
+  if (version !== sessionVersion) throw Error('Your session changed. Please sign in again.')
+  if (response.status === 401 && S.user) signedOut('Session ended')
   if (data.error || !response.ok) throw Error(data.error || 'The request could not be completed.')
   return data
 }
 
 async function refresh() {
+  const version = sessionVersion
   try {
-    S = await request('state')
+    const next = await request('state')
+    if (S.user && !next.user) {
+      signedOut('Session ended')
+      return false
+    }
+    S = next
   } catch {
+    if (version !== sessionVersion) return false
     root.innerHTML = '<main class="boot"><h1>Unable to load MuscleNova</h1>' +
       '<p role="alert">Check that your local server is running. Your last change may have been saved.</p>' +
       primary('Try again', 'retry') + '</main>'
@@ -80,12 +92,51 @@ async function refresh() {
 
 async function change(action, data, message = 'Saved') {
   await request(action, data)
+  if (['logout','close','changePassword','recover'].includes(action)) {
+    signedOut(message)
+    return
+  }
   modal.close()
   if (await refresh()) notice(message)
 }
 const save=(kind,data,id)=>change('save',{kind,data,id})
-function auth(register){
- dialog(register?'Join MuscleNova':'Welcome back',form(register?'register':'login',(register?field('name','First name','','text','required maxlength="60"'):'')+field('email','Email','','email','required')+field('password','Password · 12 characters minimum','','password','required minlength="12" maxlength="128"'),register?'Create account':'Sign in')+'<p>Local development account. Use sample information and a unique password.</p>')
+function signedOut(message) {
+  sessionVersion++
+  modal.close()
+  modal.replaceChildren()
+  S = {}
+  page = 'Overview'
+  group = 'Arms'
+  settingsTab = 'Profile'
+  compare = []
+  filter = {}
+  draft = mode = editing = undefined
+  render()
+  scrollTo(0,0)
+  notice(message)
+}
+
+function auth(action) {
+  const email = modal.open ? modal.querySelector('[name=email]')?.value : ''
+  const { title, body } = account.authForm(action, email)
+  dialog(title, body)
+  modal.querySelector('input').focus()
+}
+
+// Check revocation without refreshing a form the member is editing.
+async function checkSession() {
+  if (!S.user) return
+  if (Date.now() >= S.session.expires) return signedOut('Session expired')
+  const session = await request('session')
+  if (!session.count) return signedOut('Session ended')
+  S.session = session
+}
+
+function backgroundCheck() {
+  if (!document.hidden) {
+    // A temporary connection failure should not erase an unfinished form.
+    checkSession().catch(() => {})
+  }
 }
 function toggleMenu(open){
  const panel=$('#navigation')
@@ -108,6 +159,7 @@ function toggleMenu(open){
 function navigate(destination){
  modal.close()
  filter={}
+ if(destination==='Settings')settingsTab='Profile'
  page=destination
  render()
  scrollTo(0,0)
@@ -162,11 +214,7 @@ function coaches(){
 const remove=id=>btn('Delete','remove',id,'plain bad')
 const profile=()=>S.user.profile
 function setup(){
- const p=profile()
- dialog('Build your week',form('setup',field('name','Name',S.user.name,'text','required')+row(select('goal','Goal',['Consistency','General fitness','Strength','Muscle maintenance','Hypertrophy'],p.goal)+select('experience','Experience',['Beginner','Intermediate'],p.experience))+
- row(select('split','Split',['Full body','Upper / lower','Push / pull / legs','Body part'],p.split)+select('priority','Priority',groups,p.priority))+
- row(select('equipment','Available equipment',['Bodyweight','Band','Dumbbells','All'],p.equipment)+select('duration','Minutes',['21','28','35','42'],p.duration))+
- '<b>Training days</b>'+row(days.map(d=>'<label><input style="width:auto" type="checkbox" name="'+d+'" '+((p.split?p[d]:['Mon','Wed','Fri'].includes(d))?'checked':'')+'> '+d+'</label>').join(''))+field('avoid','Avoid movements (comma-separated names)',p.avoid)+'<small>Sample plan, not medical guidance. Allow recovery days. Seek qualified supervision for new movements or training limitations.</small>','Generate and review'))
+ dialog('Build your week',account.setupForm(S.user))
 }
 function workouts(){
  return row(primary('Generate plan','setup')+go('Progress'))+empty(log('plan').map(p=>card(heading(p.name,p.reason)+row(btn('Edit','edit',p.id)+btn('Duplicate','duplicate',p.id)+remove(p.id))+days.map(day=>{
@@ -229,7 +277,7 @@ function notifications(){
  empty([...S.threads,...log('session').map(x=>({...x,body:'Session recorded · '+x.name}))].sort((a,b)=>b.created-a.created).map(x=>'<div class="line">'+(x.created>last?tag('New'):'')+' '+esc(x.body)+'</div>').join('')))
 }
 function settings(){
- return card(heading('Profile',S.user.email+' · '+S.user.role)+form('profile',field('name','Name',S.user.name,'text','required')+field('preferences','Dietary preferences and allergies (notes only)',profile().preferences)+select('updates','Show local updates',['Yes','No'],profile().updates),'Save changes'))+card(heading('Your data','Account deletion permanently removes your personal records and client conversations.')+row(btn('Export JSON','export')+btn('Sign out','logout')+btn('Delete account','deleteAccount','','bad')))
+ return account.settings(S,settingsTab)
 }
 const schemas={article:'name author type detail url',exercise:'name group muscle equipment difficulty type detail mistake',food:'name kcal protein carbs fat source',recipe:'name ingredients detail',muscle:'name group location detail',coach:'name group prompt keywords',trainer:'name detail'}
 function admin(){
@@ -243,6 +291,10 @@ function content(v){
  const {kind,data:d,published}=editing
  dialog('Edit '+kind,form('content',schemas[kind].split(' ').map(k=>k==='group'?select(k,k,groups,d[k]):['detail','prompt'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':'required')).join('')+select('status','Visibility',['Published','Disabled / draft'],published?'Published':'Disabled / draft'),'Save content')+(editing.id&&!['coach','trainer'].includes(kind)?btn('Delete content','destroy','','bad'):''))
 }
+document.addEventListener('visibilitychange',backgroundCheck)
+window.addEventListener('pageshow',e=>{ if(e.persisted)backgroundCheck() })
+setInterval(backgroundCheck,30000)
+modal.addEventListener('close',()=>{ if(!modal.open)modal.replaceChildren() })
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return
  const {a,v}=b.dataset,id=+v
@@ -252,8 +304,26 @@ document.addEventListener('click',async e=>{
  case 'menu':toggleMenu(true);break
  case 'dismiss':toggleMenu(false);break
  case 'go':navigate(v);break
- case 'login':case 'register':auth(a==='register');break
- case 'logout':if($('#navigation.open'))toggleMenu(false);page='Overview';compare=[];filter={};await change(a,{},'Signed out');break
+ case 'login':case 'register':case 'recover':case 'changePassword':auth(a);break
+ case 'reveal':{
+   const input=document.getElementById(b.getAttribute('aria-controls'))
+   const show=input.type==='password'
+   input.type=show?'text':'password'
+   b.textContent=show?'Hide':'Show'
+   b.setAttribute('aria-pressed',String(show))
+   break
+ }
+ case 'section':
+   if(v==='Security') {
+     await checkSession()
+     if(!S.user)return
+   }
+   settingsTab=v
+   render()
+   $('.settings nav [aria-current]').focus({preventScroll:true})
+   break
+ case 'logoutOthers':await change(a,{},'Other sessions ended');break
+ case 'logout':if($('#navigation.open'))toggleMenu(false);await change(a,{},'Signed out');break
  case 'close':modal.close();break
  case 'reset':filter={};render();break
  case 'coach':group=v;navigate('Coaches');break
@@ -291,8 +361,11 @@ document.addEventListener('click',async e=>{
  case 'refresh':await refresh();break
  case 'deleteAccount':dialog('Delete account',form('close',field('password','Confirm password to permanently delete','','password','required'),'Permanently delete'));break
  case 'export':{
+ const snapshot=await request('state')
+ if(!snapshot.user){signedOut('Session ended');return}
+ const { user, entries, threads } = snapshot
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify({user:S.user,entries:S.entries,threads:S.threads.filter(x=>x.client===S.user.id&&x.kind!=='note')},null,2)],{type:'application/json'}))
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({user,entries,threads:threads.filter(x=>x.client===user.id&&x.kind!=='note')},null,2)],{type:'application/json'}))
  link.download='MuscleNova.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);break}
  }
  }catch(err){showError(err.message)}
@@ -322,13 +395,24 @@ document.addEventListener('submit',async e=>{
  try{
  switch(f){
  case 'register':case 'login':page='Overview';await change(f,d,'Welcome');break
- case 'close':page='Overview';compare=[];filter={};await change(f,d,'Account deleted');break
- case 'profile':await change(f,{data:{...profile(),...d}});break
+ case 'recover':case 'changePassword':
+   if(d.confirm!==d.password)throw Error('The new passwords do not match.')
+   delete d.confirm
+   await change(f,d,'Password updated')
+   auth('login')
+   modal.querySelector('.account-form>p').textContent='Password updated. Sign in with your new password.'
+   break
+ case 'close':await change(f,d,'Account deleted');break
+ case 'training':case 'profile':
+   if(f==='training'&&!days.some(day=>d[day]))throw Error('Choose at least one training day.')
+   await change('profile',{data:d},f==='training'?'Preferences saved':'Profile saved')
+   scrollTo(0,0)
+   break
  case 'search':dialog('Search results',results(S.catalog.filter(x=>x.published&&JSON.stringify(x.data).toLowerCase().includes(d.q.toLowerCase())).map(x=>({...x.data,id:x.id}))));break
  case 'filter':filter=d;render();break
  case 'chat':await save('chat',{group,...d});break
  case 'setup':draft=generate(d,cat('exercise'));mode='plan'
- await request('profile',{data:{...d,preferences:profile().preferences||'',updates:profile().updates||'Yes'}});S=await request('state');editor();break
+ await request('profile',{data:d});if(await refresh())editor();break
  case 'editor':readEditor();if(!draft.rows.length)throw Error('Add a movement first.')
  page='Workouts';await save(mode,draft,draft.id);break
  case 'food':{
