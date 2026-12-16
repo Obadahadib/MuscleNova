@@ -41,6 +41,10 @@ export function editLibrary({id, kind, data, targets, remove, published}) {
     }
     requireField(!one("SELECT id FROM catalog WHERE kind=? AND id<>? AND lower(trim(json_extract(data,'$.name')))=lower(?)",
       kind,id||0,record.name),'That name is already in use.')
+    const references=data.readingIds ?? []
+    requireField(Array.isArray(references) && references.every(ref=>Number.isSafeInteger(ref) &&
+      one("SELECT 1 FROM catalog WHERE kind='article' AND id=? AND published=1",ref)), 'Choose published articles.')
+    record.readingIds=[...new Set(references)]
     const links=[]
     if (kind==='muscle') {
       requireField(groups.includes(record.group),'Choose one of the five categories.')

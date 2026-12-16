@@ -288,3 +288,59 @@ dialog:has(.account-form) h2 {font-size:26px}
   .field-pairs {grid-template-columns:minmax(0,1fr)}
   .training-days>div {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Anatomy, exercise discovery and comparison */
+.library-tools .query {display:grid;grid-template-columns:1fr auto auto;gap:8px}
+.library-tools input {margin:0;background:var(--wash);font-size:15px}
+.filter-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.filter-grid select {font-size:14px;color:var(--ink);font-weight:500}
+.count {margin-bottom:3px}
+.movement {display:flex;flex-direction:column}
+.movement h2 {margin:16px 0 7px;font-size:20px}
+.movement p {margin-bottom:6px;font-size:14px}
+.movement>.spread:last-child {margin-top:auto;padding-top:13px}
+.movement .plain {margin-left:-13px}
+.movement .context {color:#1546b4;margin-top:8px}
+.equipment-icon {display:grid;place-items:center;width:48px;height:48px;background:var(--pale);color:var(--blue);border-radius:14px}
+.muscle-banner {padding:clamp(22px,4vw,42px);border-radius:var(--radius);background:linear-gradient(112deg,#103bb7,#215ff6);color:white;overflow-wrap:anywhere}
+.muscle-banner small {color:var(--lime);font-weight:700}
+.muscle-banner h2 {font-size:clamp(28px,4vw,46px);margin:10px 0}
+.muscle-banner p {font-size:17px;color:white;margin:0}
+.facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow-wrap:anywhere}
+.facts div,.tip {background:var(--wash);padding:16px;border-radius:12px}
+.facts dt {color:var(--muted);font-size:13px;font-weight:600;margin-bottom:6px}
+.facts dd,.tip p,.exercise-info ol {margin:0}
+.tip {border-left:4px solid var(--blue)}
+.exercise-info ol {padding-left:22px;margin-bottom:14px}
+.exercise-info li {padding-left:6px;margin-bottom:8px}
+.exercise-info li::marker {color:var(--blue);font-weight:bold}
+.exercise-info .facts {margin:0}
+.exercise-info {overflow-wrap:anywhere}
+dialog:has(.comparison) {width:min(920px,95vw)}
+.comparison {max-width:100%;overflow:auto}
+.comparison table {width:100%;border-spacing:0;font-size:14px;text-align:left}
+.comparison th,.comparison td {vertical-align:top;padding:12px;min-width:170px;max-width:290px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.comparison th {background:var(--pale);color:var(--blue)}
+.comparison th:first-child {position:sticky;left:0;min-width:100px;white-space:nowrap;background:var(--wash);color:var(--ink)}
+.targets {border:1px solid var(--line);border-radius:12px;padding:12px}
+.targets summary {cursor:pointer;font-weight:650;color:var(--blue)}
+.targets div {max-height:240px;overflow:auto;margin-top:10px}
+.targets label {display:flex;gap:10px;align-items:center;min-height:44px}
+.targets input {width:18px;height:18px;margin:0;accent-color:var(--blue)}
+@media(max-width:740px) {
+  .filter-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .filter-grid label:last-child,.query input {grid-column:1/-1}
+  .library-tools .query {grid-template-columns:1fr auto}
+  .filter-grid select {font-size:16px;padding-inline:7px}
+  .facts {grid-template-columns:1fr}
+  .facts div {padding:12px}
+  .comparison th,.comparison td {min-width:109px;padding:8px;font-size:13px}
+  .comparison th:first-child {min-width:92px}
+}
+.advanced summary {cursor:pointer;color:var(--blue);font-weight:650;font-size:14px;padding:8px 0}
+.advanced[open] summary {margin-bottom:5px}
+.targets input {flex:none}
+@media(max-width:740px) {
+  .advanced .filter-grid label:last-child {grid-column:auto}
+  .comparison button {font-size:13px;padding:8px}
+}

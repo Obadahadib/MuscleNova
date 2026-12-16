@@ -1,3 +1,4 @@
+import * as libraryUI from './library.js'
 import * as account from './account.js'
 import * as ui from './ui.js'
 const {esc,btn,landing,empty}=ui
@@ -6,6 +7,7 @@ import {atlas} from './atlas.js'
 const $=s=>document.querySelector(s), root=$('#app'),modal=$('dialog')
 const groups=['Arms','Shoulders','Chest','Back','Legs']
 let S={},page='Overview',group='Arms',compare=[],draft,mode,filter={},noticeTimer
+let muscleId=0
 let settingsTab='Profile', sessionVersion=0
 const today=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const weekday=()=>days[(new Date().getDay()+6)%7]
@@ -102,6 +104,7 @@ async function change(action, data, message = 'Saved') {
 const save=(kind,data,id)=>change('save',{kind,data,id})
 function signedOut(message) {
   sessionVersion++
+  leaveMuscle()
   modal.close()
   modal.replaceChildren()
   S = {}
@@ -156,9 +159,33 @@ function toggleMenu(open){
  }
 }
 
-function navigate(destination){
+function leaveMuscle(){
+ if(muscleId)history.replaceState(null,'',location.pathname+location.search)
+ muscleId=0
+}
+function showMuscle(id,push=true){
+ const m=cat('muscle').find(x=>x.id===id)
+ if(!m)return
  modal.close()
+ if(push)history.pushState(null,'','#muscle-'+id)
+ muscleId=id
+ page='Anatomy'
+ group=m.group
  filter={}
+ render()
+ scrollTo(0,0)
+ $('main').focus({preventScroll:true})
+}
+function followLocation(){
+ if(!S.user)return
+ const id=Number(/^#muscle-(\d+)$/.exec(location.hash)?.[1])
+ if(id)showMuscle(id,false)
+ else if(muscleId)navigate('Anatomy')
+}
+function navigate(destination,nextFilter={}){
+ leaveMuscle()
+ modal.close()
+ filter=nextFilter
  if(destination==='Settings')settingsTab='Profile'
  page=destination
  render()
@@ -170,12 +197,13 @@ function render(){
  if(!S.user){root.innerHTML=landing();return}
  const views={Overview:home,Workouts:workouts,Exercises:library,Anatomy:anatomy,Coaches:coaches,Nutrition:nutrition,Research:library,Progress:progress,Trainer:trainer,Notifications:notifications,Settings:settings}
  if(S.user.role==='admin')views.Admin=admin
+ compare=compare.filter(id=>item(id)?.published)
  if(!views[page])page='Overview'
  // Keep the live status and its dismissal timer through in-app navigation.
  const status = $('header .status-slot')
  root.innerHTML=ui.workspace(S.user, Object.keys(views), page, views[page]())
  if(status) $('header .status-slot').replaceWith(status)
- if(page==='Anatomy')atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()})
+ if(page==='Anatomy'&&$('canvas'))atlas($('canvas'),group,g=>{group=g;$('#parts').innerHTML=parts()})
 }
 function home(){
  return ui.dashboard({
@@ -186,25 +214,44 @@ function home(){
 }
 function results(items){return grid(empty(items.map(x=>card(tag(x.group||x.type||item(x.id).kind)+heading(x.name,x.equipment||x.author||x.location||'')+btn('View details →','detail',x.id,'plain'))).join(''),'No matches. Try another search.'))}
 function library(){
- const ex=page==='Exercises', list=cat(ex?'exercise':'article')
- const keys=ex?['group','muscle','equipment','difficulty','type']:['type']
- return card(form('filter',field('q','Search '+page.toLowerCase(),filter.q,'search')+row(keys.map(k=>select(k,k,['All',...new Set(list.map(x=>x[k]))],filter[k])).join('')+select('saved','Collection',['All','Saved','Recent'],filter.saved)),'Apply filters'))+
- row(btn('Reset','reset')+(ex?btn('Compare ('+compare.length+')','compare'):'') )+
- results(list.filter(x=>JSON.stringify(x).toLowerCase().includes((filter.q||'').toLowerCase())&&keys.every(k=>!filter[k]||filter[k]==='All'||x[k]===filter[k])&&(!filter.saved||filter.saved==='All'||log(filter.saved==='Saved'?'favorite':'recent').some(v=>v.ref===x.id))))
+ const saved=new Set(log('favorite').map(x=>x.ref))
+ const recent=log('recent').map(x=>x.ref)
+ if(page==='Exercises')return libraryUI.exercises(cat('exercise'),cat('muscle'),groups,filter,saved,recent,compare)
+ const list=cat('article')
+ const filtered=list.filter(x=>JSON.stringify(x).toLowerCase().includes((filter.q||'').toLowerCase())
+   &&(!filter.type||filter.type==='All'||x.type===filter.type)
+   &&(!filter.saved||filter.saved==='All'||(filter.saved==='Saved'?saved.has(x.id):recent.includes(x.id))))
+ if(filter.saved==='Recent')filtered.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
+ return card(form('filter',field('q','Search research',filter.q,'search')+row(
+   select('type','Type',['All',...new Set(list.map(x=>x.type))],filter.type)+select('saved','Collection',['All','Saved','Recent'],filter.saved)),'Apply filters'))+
+   row(btn('Reset','reset'))+results(filtered)
 }
 function details(id){
- const {kind,data:x}=item(id)
+ const entry=item(id)
+ if(!entry?.published)throw Error('This item is no longer available.')
+ const {kind,data:x}=entry
  const fav=log('favorite').find(y=>y.ref===id)
- const ex=kind==='exercise'
+ if(kind==='muscle')return showMuscle(id)
+ if(kind==='exercise')return dialog(x.name,libraryUI.exerciseDetail({...x,id},cat('exercise'),cat('muscle'),cat('article'),fav,compare))
  const related=cat('exercise').filter(y=>y.id!==id&&(!x.group||y.group===x.group))
- dialog(x.name,stack(row(tag(x.group||kind)+btn(fav?'★ Saved':'☆ Save','fav',id)+(ex?btn(compare.includes(id)?'Remove from comparison':'Add to comparison','pick',id):''))+
+ dialog(x.name,stack(row(tag(x.group||kind)+btn(fav?'★ Saved':'☆ Save','fav',id))+
  Object.entries(x).filter(([k])=>!['name','group','url','keywords','prompt'].includes(k)).map(([k,v])=>'<div><small class="over">'+esc(k)+'</small>'+esc(v)+'</div>').join('')+
- (ex?'<p>Practice example · 1 set of 8 easy repetitions, then rest 90 seconds or longer as needed. Breathe freely and exhale during effort. Stop if anything hurts. Ask a qualified coach to check technique.</p>':'')+
  (x.url?.startsWith('https://')?'<a rel="noopener noreferrer" target="_blank" href="'+esc(x.url)+'">Original publication ↗</a>':'')+
  row((x.group?primary(x.group+' coach','coach',x.group):'')+go('Research')+go('Workouts'))+heading('Related exercises')+row(related.slice(0,4).map(y=>btn(y.name,'detail',y.id)).join(''))))
 }
-function parts(){return heading(group)+row(groups.map(g=>btn(g,'group',g,g===group?'active':'')).join(''))+'<hr>'+row(cat('muscle').filter(x=>x.group===group).map(x=>btn(x.name,'detail',x.id)).join(''))}
-function anatomy(){return '<div class="two">'+card(heading('Movement map','Schematic 3D placeholder · drag to rotate or pan vertically. Select a region.')+'<canvas></canvas><br>'+row(['Front','Back','−','+','Reset'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')))+ '<div class="card" id="parts">'+parts()+'</div></div>'}
+function parts(){
+ const all=cat('muscle'), saved=new Set(log('favorite').map(x=>x.ref))
+ const current=all.filter(x=>x.group===group)
+ const favorites=all.filter(x=>saved.has(x.id))
+ return heading(group,current.length+' anatomy entries')+
+   row(groups.map(g=>btn(g,'group',g,g===group?'active':'')).join(''))+'<hr>'+
+   row(current.map(x=>btn(x.name,'detail',x.id)).join(''))+
+   (favorites.length?'<hr><h3>Saved muscles</h3>'+row(favorites.map(x=>btn('★ '+x.name,'detail',x.id)).join('')):'')
+}
+function anatomy(){
+ const muscle=cat('muscle').find(m=>m.id===muscleId)
+ if(muscle)return libraryUI.musclePage(muscle,cat('exercise'),cat('article'),log('favorite').some(x=>x.ref===muscleId))
+ return '<div class="two">'+card(heading('Movement map','Schematic 3D placeholder · drag to rotate or pan vertically. Select a region.')+'<canvas></canvas><br>'+row(['Front','Back','−','+','Reset'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')))+ '<div class="card" id="parts">'+parts()+'</div></div>'}
 function coaches(){
  const coach=cat('coach').find(x=>x.group===group)
  return row(groups.map(g=>btn(g,'coach',g,g===group?'active':'')).join(''))+card(heading(group+' Coach','Local demo · keyword matching and predefined answers. No live AI.')+
@@ -279,7 +326,7 @@ function notifications(){
 function settings(){
  return account.settings(S,settingsTab)
 }
-const schemas={article:'name author type detail url',exercise:'name group muscle equipment difficulty type detail mistake',food:'name kcal protein carbs fat source',recipe:'name ingredients detail',muscle:'name group location detail',coach:'name group prompt keywords',trainer:'name detail'}
+const schemas={article:'name author type detail url',exercise:null,food:'name kcal protein carbs fat source',recipe:'name ingredients detail',muscle:null,coach:'name group prompt keywords',trainer:'name detail'}
 function admin(){
  return card(heading('Local system','Demo AI only · billing disabled')+row([S.users.length+' accounts',cat('exercise').length+' exercises',cat('article').length+' articles',S.threads.length+' inbox records'].map(tag).join(''))+'<hr>'+row(S.usage.map(x=>tag(x.coach+' · '+x.total+' questions')).join('')))+
  card(heading('Accounts','Roles are assigned using the local maintenance command.')+S.users.map(x=>'<div class="line">'+esc(x.email)+' · '+esc(x.role)+'</div>').join(''))+
@@ -289,9 +336,13 @@ let editing
 function content(v){
  editing=item(v)||{kind:v,data:{},published:0}
  const {kind,data:d,published}=editing
- dialog('Edit '+kind,form('content',schemas[kind].split(' ').map(k=>k==='group'?select(k,k,groups,d[k]):['detail','prompt'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':'required')).join('')+select('status','Visibility',['Published','Disabled / draft'],published?'Published':'Disabled / draft'),'Save content')+(editing.id&&!['coach','trainer'].includes(kind)?btn('Delete content','destroy','','bad'):''))
+ const fields=['muscle','exercise'].includes(kind)
+   ? libraryUI.editor(kind,d,S.catalog.filter(c=>c.kind==='muscle'),groups,S.catalog.filter(c=>c.published&&c.kind==='article'))
+   : schemas[kind].split(' ').map(k=>k==='group'?select(k,k,groups,d[k]):['detail','prompt'].includes(k)?area(k,k,d[k]):field(k,k,d[k],macros.includes(k)?'number':'text',macros.includes(k)?'min="0" step="any" required':'required')).join('')
+ dialog('Edit '+kind,form('content',fields+select('status','Visibility',['Published','Disabled / draft'],published?'Published':'Disabled / draft'),'Save content')+(editing.id&&!['coach','trainer'].includes(kind)?btn('Delete content','destroy','','bad'):''))
 }
 document.addEventListener('visibilitychange',backgroundCheck)
+window.addEventListener('popstate',followLocation)
 window.addEventListener('pageshow',e=>{ if(e.persisted)backgroundCheck() })
 setInterval(backgroundCheck,30000)
 modal.addEventListener('close',()=>{ if(!modal.open)modal.replaceChildren() })
@@ -328,15 +379,21 @@ document.addEventListener('click',async e=>{
  case 'reset':filter={};render();break
  case 'coach':group=v;navigate('Coaches');break
  case 'group':group=v;render();break
+ case 'browseMuscle':{
+   const muscle=item(id)?.data.name
+   navigate('Exercises',{muscle})
+   break
+ }
  case 'detail':
- if(!log('recent').some(x=>x.ref===id)){await request('save',{kind:'recent',data:{ref:id}});S=await request('state')}
- details(id);break
+ await request('save',{kind:'recent',data:{ref:id}})
+ if(await refresh())details(id)
+ break
  case 'fav':{
  const old=log('favorite').find(x=>x.ref===id)
  if(old)await request('remove',{id:old.id});else await request('save',{kind:'favorite',data:{ref:id}})
- if(await refresh())details(id);break}
+ if(await refresh() && id!==muscleId)details(id);break}
  case 'pick':compare=compare.includes(id)?compare.filter(x=>x!==id):[...compare,id];modal.close();render();break
- case 'compare':dialog('Compare movements',empty(compare.map(i=>item(i)?.data).filter(Boolean).map(x=>card(heading(x.name,x.muscle+' · '+x.difficulty)+row(tag(x.equipment)+tag(x.type))+'<p>'+esc(x.detail)+'</p>'+btn('Remove','pick',S.catalog.find(c=>c.data===x).id))).join(''),'Open exercise details to add movements.'));break
+ case 'compare':dialog('Compare movements',libraryUI.comparison(compare.map(i=>({...item(i).data,id:i})),cat('muscle')));break
  case 'setup':setup();break
  case 'edit':case 'duplicate':case 'session':{
  const [ref,day]=v.split('-')
@@ -408,7 +465,12 @@ document.addEventListener('submit',async e=>{
    await change('profile',{data:d},f==='training'?'Preferences saved':'Profile saved')
    scrollTo(0,0)
    break
- case 'search':dialog('Search results',results(S.catalog.filter(x=>x.published&&JSON.stringify(x.data).toLowerCase().includes(d.q.toLowerCase())).map(x=>({...x.data,id:x.id}))));break
+ case 'search':{
+   const exercises=libraryUI.filterExercises(cat('exercise'),cat('muscle'),{q:d.q})
+   const other=S.catalog.filter(x=>x.published&&x.kind!=='exercise'&&JSON.stringify(x.data).toLowerCase().includes(d.q.toLowerCase()))
+   dialog('Search results',results([...other.map(x=>({...x.data,id:x.id})),...exercises]))
+   break
+ }
  case 'filter':filter=d;render();break
  case 'chat':await save('chat',{group,...d});break
  case 'setup':draft=generate(d,cat('exercise'));mode='plan'
@@ -425,10 +487,19 @@ document.addEventListener('submit',async e=>{
  await change(f,{kind:d.kind,body:(d.when?d.when+' · ':'')+d.body,client:+d.client||null});break
  case 'content':{
  const published=d.status==='Published';delete d.status
- await change(f,{kind:editing.kind,id:editing.id,data:d,published});break}
+ let targets
+ if(['muscle','exercise'].includes(editing.kind))d.readingIds=new FormData(e.target).getAll('readingIds').map(Number)
+ if(editing.kind==='exercise'){
+   const fields=new FormData(e.target)
+   targets={primary:Number(d.primary),secondary:fields.getAll('secondary').map(Number),related:fields.getAll('related').map(Number)}
+   delete d.primary
+   delete d.secondary
+   delete d.related
+ }
+ await change(f,{kind:editing.kind,id:editing.id,data:d,published,targets});break}
  }
  }catch(err){showError(err.message)}finally{
    if(button){button.disabled=false; button.removeAttribute('aria-busy')}
  }
 })
-refresh().catch(e=>showError(e.message))
+refresh().then(followLocation).catch(e=>showError(e.message))
