@@ -86,3 +86,21 @@ test('All starter links resolve and admin changes respect member access and stab
   await admin('content',{kind:'exercise',id,remove:true})
   assert.ok(!(await member('state')).catalog.some(x=>x.id===id))
 })
+
+test('Search distinguishes equipment, supporting targets, related anatomy and personal collections', async ()=>{
+  const {filterExercises}=await import('../web/library.js')
+  const muscles=[{id:1,name:'Primary'},{id:2,name:'Helper'},{id:3,name:'Neighbor'}]
+  const list=['Dumbbells','Machine','Bodyweight','Band'].map((equipment,index)=>({
+    id:index+4, name:'Test press', equipment, muscle:'Primary',group:'Chest',
+    targets:{primary:1,secondary:index===1?[2]:[],related:index===0?[2,3]:[]}
+  }))
+  const ids=filters=>filterExercises(list,muscles,filters,new Set([5]),[4,5]).map(x=>x.id)
+  assert.deepEqual(ids({mode:'Free weights'}),[4])
+  assert.deepEqual(ids({mode:'Bodyweight'}),[6])
+  assert.deepEqual(ids({mode:'Resistance band'}),[7])
+  assert.deepEqual(ids({muscle:'Helper'}),[5,4])
+  assert.deepEqual(ids({muscle:'Helper',saved:'Recent'}),[4,5])
+  assert.deepEqual(ids({q:'  HELPER   press ',saved:'Saved'}),[5])
+  assert.deepEqual(ids({muscle:'Neighbor',mode:'Machine'}),[])
+  assert.deepEqual(ids({q:'unrelated'}),[])
+})

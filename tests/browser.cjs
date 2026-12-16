@@ -495,3 +495,140 @@ test('Account workflows',async t=>{
     })
   }
 })
+
+async function muscleFlow(page) {
+  await go(page,'Anatomy')
+  await button(page,'Shoulders').click()
+  await shown(button(page,'Infraspinatus'))
+  await screenshot(page,'anatomy')
+  await button(page,'Infraspinatus').click()
+  await heading(page,'Infraspinatus')
+  assert.match(page.url(),/#muscle-\d+$/)
+  await page.reload()
+  await heading(page,'Infraspinatus')
+  await shown(text(page,'Shoulder external rotation'))
+  await layout(page,'Muscle page')
+  await screenshot(page,'muscle')
+  await button(page,'☆ Save').click()
+  await shown(button(page,'★ Saved'))
+  await button(page,'← Anatomy map').click()
+  await button(page,'★ Infraspinatus').click()
+  await heading(page,'Infraspinatus')
+  await button(page,'Open filtered library').click()
+  await heading(page,'Band external rotation')
+  await heading(page,'Prone W')
+  await shown(text(page.locator('.movement').first(),'Band external rotation'))
+  assert.equal(await field(page,'muscle').inputValue(),'Infraspinatus')
+  await layout(page,'Muscle library')
+  await screenshot(page,'linked')
+  await button(page,'Reset').click()
+  await text(page,'More filters').click()
+  for (const [key,label] of Object.entries({
+    group:'Back', muscle:'Biceps brachii', equipment:'Machine', mode:'Machine',
+    type:'Compound', difficulty:'Intermediate', goal:'Strength', pattern:'Horizontal pull'
+  })) await field(page,key).selectOption({label})
+  await page.getByRole('searchbox',{name:'Search exercises'}).fill('row')
+  await button(page,'Apply filters').click()
+  await heading(page,'Seated machine row')
+  assert.equal(await page.locator('.movement').count(),1)
+  await button(page,'View details →').click()
+  await shown(button(dialog(page),'Biceps brachii'))
+  await layout(page,'Exercise dialog')
+  await viewportShot(page,'movement')
+  await button(dialog(page),'Biceps brachii').click()
+  await heading(page,'Biceps brachii')
+  await button(page,'Arms coach').click()
+  await heading(page,'Arms Coach')
+}
+
+async function compareFlow(page) {
+  await go(page,'Exercises')
+  await viewportShot(page,'exercises')
+  for(const name of ['Hammer curl','Band curl','Palms-up curl']) {
+    await button(page.locator('.movement').filter({has:text(page,name)}),'View details →').click()
+    await button(dialog(page),'Add to comparison').click()
+  }
+  await button(page,'Compare (3)').click()
+  const modal=dialog(page)
+  assert.equal(await modal.locator('thead th').count(),4)
+  await shown(text(modal,'Supporting'))
+  await layout(page,'Comparison')
+  await viewportShot(page,'comparison')
+  await button(modal,'Remove').first().click()
+  await shown(button(page,'Compare (2)'))
+  await button(page.locator('.movement').filter({has:text(page,'Hammer curl')}),'View details →').click()
+  await button(modal,'Close').click()
+  await field(page,'saved').selectOption({label:'Recent'})
+  await button(page,'Apply filters').click()
+  await shown(text(page.locator('.movement').first(),'Hammer curl'))
+  assert.equal(await page.locator('.movement').filter({has:text(page,'Hammer curl')}).count(),1)
+}
+
+async function libraryAdmin(admin,member) {
+  await go(admin,'Admin')
+  const modal=dialog(admin)
+  const open=async label=>{
+    await field(admin,'kind').selectOption({label})
+    await button(admin,'Open collection').click()
+    await button(admin,'+ Create').click()
+    await heading(admin,'Edit '+label)
+  }
+  const save=async ()=>{
+    await button(modal,'Save content').click()
+    await hidden(modal)
+  }
+  await open('muscle')
+  for(const key of ['name','location','origin','insertion','movement','detail']) {
+    await field(modal,key).fill(key==='name'?'Example muscle':'Example '+key)
+  }
+  await text(modal,'Link research articles').click()
+  await field(modal,'readingIds').first().check()
+  await field(modal,'status').selectOption({label:'Published'})
+  await save()
+  await open('exercise')
+  await field(modal,'name').fill('Example exercise')
+  await field(modal,'primary').selectOption({label:'Arms · Example muscle'})
+  await text(modal,'Supporting muscles').click()
+  await modal.locator('details').filter({hasText:'Supporting muscles'}).getByLabel('Brachialis',{exact:true}).check()
+  await text(modal,'Supporting muscles').click()
+  for (const key of ['pattern','detail','mistake']) await field(modal,key).fill('Example '+key)
+  await layout(admin,'Exercise editor')
+  await modal.evaluate(el=>el.scrollTop=0)
+  await viewportShot(admin,'editor')
+  await save()
+  await member.reload()
+  await go(member,'Exercises')
+  assert.equal(await text(member,'Example exercise').count(),0)
+  const row=admin.locator('.line').filter({hasText:'Example exercise'})
+  await button(row,'Edit').click()
+  assert.ok(await modal.locator('details').filter({hasText:'Supporting muscles'}).getByLabel('Brachialis',{exact:true}).isChecked())
+  await field(modal,'status').selectOption({label:'Published'})
+  await save()
+  await member.reload()
+  await go(member,'Anatomy')
+  await button(member,'Example muscle').click()
+  await heading(member,'Linked research')
+  await button(member,'Example exercise').click()
+  await shown(button(dialog(member),'Brachialis'))
+}
+
+test('Anatomy and exercise library',async t=>{
+  const browser=await launch(t)
+  for(const viewport of sizes) {
+    await t.test(viewport.width+' × '+viewport.height,async view=>{
+      const {origin,promote}=await startServer(view)
+      const page=await openPage(view,browser,origin,viewport)
+      await authenticate(page,{name:'Alex',email:'alex@example.test',password:randomUUID()})
+      await view.test('Follow muscle links and combine filters',()=>muscleFlow(page))
+      await view.test('Compare three exercises and refresh recency',()=>compareFlow(page))
+      await view.test('Create anatomy and exercise links and publish a draft',async scope=>{
+        const admin=await openPage(scope,browser,origin,viewport)
+        await authenticate(admin,{name:'Jordan',email:'editor@example.test',password:randomUUID()})
+        promote('editor@example.test')
+        await admin.reload()
+        await heading(admin,'Hi, Jordan')
+        await libraryAdmin(admin,page)
+      })
+    })
+  }
+})
