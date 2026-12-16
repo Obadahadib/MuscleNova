@@ -84,7 +84,6 @@ async function navigation(page) {
   const trigger = button(page, '☰ Menu')
   const focused = locator => locator.evaluate(el => el === document.activeElement)
   await heading(page, 'Plan your first week')
-  await screenshot(page, 'first-week')
   if (page.viewportSize().width <= 980) {
     await trigger.focus()
     await page.keyboard.press('Enter')
@@ -92,6 +91,8 @@ async function navigation(page) {
     await shown(close)
     assert.ok(await focused(close))
     assert.ok(await page.locator('.workspace').evaluate(el => el.inert))
+    const overlay = await page.locator('.scrim').boundingBox()
+    assert.deepEqual(overlay, { x: 0, y: 0, ...page.viewportSize() })
     await screenshot(page, 'menu', false)
     await page.keyboard.press('Shift+Tab')
     assert.ok(await focused(button(panel, 'Sign out')))
@@ -111,6 +112,8 @@ async function navigation(page) {
     await shown(panel)
     await hidden(trigger)
   }
+  // Capture the fixed menu before a full-page capture resizes Chromium’s drawing surface.
+  await screenshot(page, 'first-week')
   for (const [label, destination] of [
     ['Account settings','Settings'], ['Open notifications','Notifications'],
     [/Exercise library/, 'Exercises'], [/Trainer inbox/, 'Trainer'], [/Nutrition.*logged today/, 'Nutrition']
