@@ -1,3 +1,4 @@
+import {upgradeLibrary} from './upgrade-library.js'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto'
@@ -36,5 +37,14 @@ if (one('PRAGMA user_version').user_version === 1) {
   transaction(() => {
     db.exec(readFileSync(new URL('002.sql', import.meta.url), 'utf8'))
     db.exec('PRAGMA user_version=2')
+  })
+}
+
+if (one('PRAGMA user_version').user_version === 2) {
+  transaction(() => {
+    if (one('PRAGMA user_version').user_version !== 2) return
+    db.exec(readFileSync(new URL('003.sql', import.meta.url), 'utf8'))
+    upgradeLibrary({all, run, decode})
+    db.exec('PRAGMA user_version=3')
   })
 }

@@ -32,7 +32,7 @@ test('Version 1 upgrade keeps existing records and can reopen', t => {
   db.close()
   for (let i=0; i<2; i++) execFileSync(process.execPath, ['db/store.js'], { env })
   const updated = new DatabaseSync(env.DB)
-  assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 2)
+  assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 3)
   assert.equal(updated.prepare('SELECT name FROM users JOIN entries ON users.id=entries.owner').get().name, 'Example')
   assert.equal(updated.prepare('SELECT count(*) AS n FROM recovery_codes').get().n, 0)
   updated.close()

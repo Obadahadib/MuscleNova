@@ -1,3 +1,4 @@
+import {catalog,editLibrary} from './db/catalog.js'
 import http from 'node:http'
 import {readFileSync} from 'node:fs'
 import {one,all,run,decode,token,digest,password,match} from './db/store.js'
@@ -10,7 +11,7 @@ const files=['index.html','styles.css','app.js','planner.js','atlas.js','summit.
 const limits=new Map()
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const str=(v,n=500)=>typeof v==='string'&&v.trim().length&&v.length<=n
-const catalog=()=>all('SELECT * FROM catalog').map(decode)
+
 const history=id=>all('SELECT * FROM entries WHERE owner=? ORDER BY id DESC',id).map(decode)
 const getUser=hash=>one('SELECT id,email,name,role,profile,expires FROM users JOIN sessions ON users.id=sessions.user WHERE hash=? AND expires>?',hash,Date.now())
 function api(b,hash,res){
@@ -79,6 +80,12 @@ function api(b,hash,res){
  }else if(a==='save'){
  check(['plan','session','food','meal','favorite','chat','measurement','custom','recent','read'].includes(k))
  check(d&&typeof d==='object'&&!Array.isArray(d))
+ if(k==='recent'||k==='favorite'){
+   check(Number.isSafeInteger(d.ref)&&one('SELECT 1 FROM catalog WHERE id=? AND published=1',d.ref),'Unavailable item')
+   const duplicate=one("SELECT id FROM entries WHERE owner=? AND kind=? AND json_extract(data,'$.ref')=?",uid,k,d.ref)
+   if(duplicate && k==='favorite')return {}
+   if(duplicate)run("DELETE FROM entries WHERE owner=? AND kind=? AND json_extract(data,'$.ref')=?",uid,k,d.ref)
+ }
  if(k==='plan'||k==='session'){
  check(str(d.name)&&Array.isArray(d.rows)&&d.rows.length>0&&d.rows.length<=80&&d.rows.every(r=>str(r.name)&&str(r.day)&&['sets','reps','rest','kg'].every(f=>Number.isFinite(+r[f])&&+r[f]>=0&&+r[f]<=1000)&&r.sets>0&&r.reps>0),'Check exercises, sets and repetitions.')
  }
@@ -103,10 +110,11 @@ function api(b,hash,res){
  }else if(a==='content'){
  check(admin,'Access denied',403)
  check(['article','coach','exercise','muscle','food','recipe','trainer'].includes(k))
+ if(k==='exercise'||k==='muscle')return editLibrary(b)
  if(b.remove){check(!['coach','trainer'].includes(k));run('DELETE FROM catalog WHERE kind=? AND id=?',k,id)}
  else{
  check(str(d.name)&&Object.values(d).every(v=>typeof v==='string'||typeof v==='number'))
- if(['coach','muscle','exercise'].includes(k))check(groups.includes(d.group))
+ if(k==='coach')check(groups.includes(d.group))
  if(k==='coach')check(str(d.keywords)&&catalog().some(c=>c.id===id&&c.kind===k&&c.data.group===d.group))
  if(k==='article')check(/^https:\/\//.test(d.url),'Use an HTTPS source.')
  if(id)check(run('UPDATE catalog SET data=?,published=? WHERE kind=? AND id=?',JSON.stringify(d),+!!b.published,k,id).changes)
